@@ -223,3 +223,28 @@ closed: 2026-10-15T22:09:52Z
 Plugins/MetalCompilerPlugin is a local copy of functionality already provided by https://github.com/schwa/MetalCompilerPlugin (used by Splats). Add the package dependency, use .plugin(name: "MetalCompilerPlugin", package: "MetalCompilerPlugin") on the GoldenImage target, delete Plugins/MetalCompilerPlugin, and verify the metallib still loads via makeDefaultLibrary(bundle:). Run tests.
 
 ---
+
+## 11: No perceptual metric (LPIPS): comparisons are PSNR-only
+
++++
+status: new
+priority: low
+kind: feature
+created: 2026-11-30T23:31:11Z
++++
+
+GoldenImage scores images only by PSNR (plus the eroded and HDR variants). PSNR counts pixel error, so it rewards blur and does not track what a person sees: a soft image can score higher than a crisp one that looks closer.
+
+LPIPS (Learned Perceptual Image Patch Similarity, Zhang et al. 2018, https://arxiv.org/abs/1801.03924) compares deep-net features and was tuned to match human judgements. Lower is better; 0 is identical.
+
+Example from the splat-upscaler project (~/Shared/Projects/Scratch/splat-upscaler, docs/findings.md), 2x upscales against a native render:
+
+| Method | PSNR | LPIPS |
+| --- | --- | --- |
+| Bicubic | 40.05 dB | 0.0275 |
+| FSR1 EASU | 39.97 dB | 0.0191 |
+| MetalFX spatial | 38.55 dB | 0.0317 |
+
+EASU is lower than bicubic on PSNR but clearly better on LPIPS. GoldenImage cannot show that difference.
+
+---
