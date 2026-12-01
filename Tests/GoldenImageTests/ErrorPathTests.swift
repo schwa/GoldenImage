@@ -50,6 +50,24 @@ internal struct ErrorPathTests {
     }
 
     @Test
+    func colorDifferenceImageIsPerChannelTimesGain() throws {
+        // Blue (0, 0, 255) vs (10, 0, 245): diff (10, 0, 10), times 4 = (40, 0, 40).
+        let lhs = try makeImage(width: 4, height: 4)
+        let rhs = try makeImage(width: 4, height: 4) { context in
+            context.setFillColor(red: 10 / 255, green: 0, blue: 245 / 255, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+        let diff = try ImageComparison().colorDifferenceImage(lhs, rhs, gain: 4)
+        let data = try #require(diff.dataProvider?.data as Data?)
+        #expect(Array(data.prefix(3)) == [40, 0, 40])
+        let identical = try #require(ImageComparison().colorDifferenceImage(lhs, lhs, gain: 64).dataProvider?.data as Data?)
+        #expect(identical.enumerated().allSatisfy { $0.offset % 4 == 3 || $0.element == 0 })
+        #expect(throws: TextureComparisonError.self) {
+            try ImageComparison().colorDifferenceImage(lhs, makeImage(width: 5, height: 4))
+        }
+    }
+
+    @Test
     func extendedColorSpaceCountsAsHDR() throws {
         // 8-bit contexts can't use extended color spaces, so retag an 8-bit image.
         let extended = try #require(CGColorSpace(name: CGColorSpace.extendedSRGB))

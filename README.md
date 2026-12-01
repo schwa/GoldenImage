@@ -157,6 +157,13 @@ A `golden-image-compare` executable is included for ad-hoc PSNR comparisons
 from the command line, including a macOS preview window. Run with `--help`
 for flags and usage.
 
+```bash
+# Write a color diff (per-channel |A-B| × 4; black = identical)
+golden-image-compare a.png b.png --diff-output diff.png --diff-gain 4
+```
+
+`ImageComparison.colorDifferenceImage(_:_:gain:)` produces the same image from code.
+
 ## Feature matrix
 
 | Feature                   | CGImage / URL / CIImage / Image | MTLTexture |

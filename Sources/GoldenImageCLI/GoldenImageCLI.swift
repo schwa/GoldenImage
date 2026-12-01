@@ -3,12 +3,13 @@ import CoreGraphics
 import Foundation
 import GoldenImage
 import ImageIO
+import UniformTypeIdentifiers
 
 @main
 internal struct GoldenImageCLI: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "golden-image-compare",
-        abstract: "Calculate PSNR between two images using GPU acceleration"
+        abstract: "Compare two images by PSNR (and optionally LPIPS), and optionally write a difference image"
     )
 
     @Argument(help: "Path to the first image")
@@ -39,8 +40,14 @@ internal struct GoldenImageCLI: ParsableCommand {
     @Flag(name: [.long, .customShort("p")], help: "Open a window showing image A, image B, and the difference image. macOS only.")
     var preview: Bool = false
 
-    @Option(name: .long, help: "Initial gain (multiplier) applied to the preview difference image to exaggerate subtle diffs. 1.0 = unmodified. Adjustable via the slider in the preview window.")
+    @Option(name: .long, help: "Gain (multiplier) applied to the difference image to exaggerate subtle diffs. 1.0 = unmodified. Used for --diff-output and as the preview's starting value.")
     var diffGain: Double = 1.0
+
+    @Option(name: .long, help: "Write a difference image to this path (format from the extension; PNG if none).")
+    var diffOutput: String?
+
+    @Option(name: .long, help: "Difference image style: color (per-channel |A-B| × gain, default), gray (RGBA distance), or eroded (gray with edge halos removed).")
+    var diffStyle: DiffStyle = .color
 
     func run() throws {
         guard let cgImage1 = loadImage(at: image1) else {
@@ -53,6 +60,10 @@ internal struct GoldenImageCLI: ParsableCommand {
 
         guard erosionRadius >= 1 else {
             throw ValidationError("--erosion-radius must be >= 1")
+        }
+
+        guard diffGain > 0 else {
+            throw ValidationError("--diff-gain must be > 0")
         }
 
         let comparison = ImageComparison(erosionRadius: erosionRadius)
@@ -79,6 +90,12 @@ internal struct GoldenImageCLI: ParsableCommand {
             print("LPIPS: \(distance.formatted(.number.precision(.fractionLength(4))))")
         }
 
+        if let diffOutput {
+            let url = URL(fileURLWithPath: diffOutput)
+            try writeImage(diffStyle.image(comparison, cgImage1, cgImage2, gain: diffGain), to: url)
+            print("Diff (\(diffStyle.rawValue), gain \(diffGain)×): \(url.path)")
+        }
+
         let psnrPasses = result.psnr >= threshold
         let erodedPasses = (result.erodedPSNR ?? 0) >= threshold
 
@@ -98,15 +115,13 @@ internal struct GoldenImageCLI: ParsableCommand {
 
         if preview {
             #if os(macOS)
-            try MainActor.assumeIsolated {
-                try PreviewWindow.show(
+            MainActor.assumeIsolated {
+                PreviewWindow.show(
                     imageA: cgImage1,
                     imageB: cgImage2,
                     result: result,
-                    titleA: URL(fileURLWithPath: image1).lastPathComponent,
-                    titleB: URL(fileURLWithPath: image2).lastPathComponent,
-                    erosionRadius: erosionRadius,
-                    gain: diffGain
+                    titles: (URL(fileURLWithPath: image1).lastPathComponent, URL(fileURLWithPath: image2).lastPathComponent),
+                    diff: .init(erosionRadius: erosionRadius, gain: diffGain, style: diffStyle)
                 )
             }
             #else
@@ -116,6 +131,17 @@ internal struct GoldenImageCLI: ParsableCommand {
 
         if !matched {
             throw ExitCode.failure
+        }
+    }
+
+    func writeImage(_ image: CGImage, to url: URL) throws {
+        let type = UTType(filenameExtension: url.pathExtension) ?? .png
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)
+        if let destination {
+            CGImageDestinationAddImage(destination, image, nil)
+        }
+        guard let destination, CGImageDestinationFinalize(destination) else {
+            throw ValidationError("Failed to write diff image to: \(url.path)")
         }
     }
 

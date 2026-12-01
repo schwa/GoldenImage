@@ -43,6 +43,15 @@ internal enum Pixels {
         }
     }
 
+    /// Opaque sRGB image from RGBA8 pixels; alpha bytes are ignored.
+    static func rgbImage(_ pixels: [UInt8], width: Int, height: Int) throws -> CGImage {
+        var pixels = pixels
+        return try pixels.withUnsafeMutableBytes { buffer in
+            let context = try unwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: ColorSpaces.sRGB, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue))
+            return try unwrap(context.makeImage())
+        }
+    }
+
     private static func draw<Component: Numeric>(_ image: CGImage, colorSpace: CGColorSpace, bitsPerComponent: Int, bitmapInfo: UInt32) throws -> [Component] {
         let width = image.width
         let height = image.height

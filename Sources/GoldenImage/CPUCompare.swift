@@ -30,6 +30,22 @@ internal struct CPUCompare: Sendable {
         return try Self.differenceImage(squaredErrors: errors, width: lhs.width, peak: 255, erosionRadius: eroded ? erosionRadius : nil, gain: gain)
     }
 
+    /// Per-channel `|A - B| * gain` in sRGB, clamped. Black means identical; the hue shows which
+    /// channels differ. Both images are drawn into sRGB (composited over black), so their color
+    /// spaces may differ.
+    func colorDifferenceImage(_ lhs: CGImage, _ rhs: CGImage, gain: Double) throws -> CGImage {
+        precondition(gain > 0, "gain must be > 0")
+        guard lhs.width == rhs.width, lhs.height == rhs.height else {
+            throw TextureComparisonError.dimensionMismatch
+        }
+        let lhsPixels = try Pixels.rgba8(lhs, colorSpace: ColorSpaces.sRGB)
+        let rhsPixels = try Pixels.rgba8(rhs, colorSpace: ColorSpaces.sRGB)
+        let output = zip(lhsPixels, rhsPixels).map { lhsValue, rhsValue in
+            UInt8(min(Double(abs(Int(lhsValue) - Int(rhsValue))) * gain, 255).rounded())
+        }
+        return try Pixels.rgbImage(output, width: lhs.width, height: lhs.height)
+    }
+
     /// Grayscale difference image from per-pixel summed squared RGBA errors. Intensity is the
     /// Euclidean RGBA distance divided by its maximum (`2 * peak`), times `gain`, clamped to 1.
     /// With `erosionRadius`, any pixel with a zero neighbor inside the kernel is zeroed; border

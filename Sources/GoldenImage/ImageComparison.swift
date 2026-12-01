@@ -100,6 +100,12 @@ public extension ImageComparison {
         return try cpuCompare.differenceImage(lhs, rhs, gain: gain)
     }
 
+    /// Create a color difference image: per-channel `|A - B| * gain` in sRGB, clamped to 1.
+    /// Black means identical; the hue shows which channels differ.
+    func colorDifferenceImage(_ lhs: CGImage, _ rhs: CGImage, gain: Double = 1.0) throws -> CGImage {
+        try CPUCompare(erosionRadius: erosionRadius).colorDifferenceImage(lhs, rhs, gain: gain)
+    }
+
     /// Create a grayscale difference image between two images with a morphological
     /// erosion applied, so thin differences (e.g. AA halos along shape edges) are
     /// suppressed. The erosion kernel size is `(2r+1)` square.

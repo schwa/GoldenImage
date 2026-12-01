@@ -8,18 +8,25 @@ import SwiftUI
 /// Blocks until the window is closed.
 @MainActor
 internal enum PreviewWindow {
-    static func show(imageA: CGImage, imageB: CGImage, result: ImageComparison.Result, titleA: String, titleB: String, erosionRadius: Int = 1, gain: Double = 1.0) throws {
+    struct Diff {
+        var erosionRadius: Int
+        var gain: Double
+        var style: DiffStyle
+    }
+
+    static func show(imageA: CGImage, imageB: CGImage, result: ImageComparison.Result, titles: (String, String), diff: Diff) {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
 
         let view = PreviewView(
             imageA: imageA,
             imageB: imageB,
-            erosionRadius: erosionRadius,
-            initialGain: gain,
+            erosionRadius: diff.erosionRadius,
+            initialGain: diff.gain,
+            initialStyle: diff.style,
             result: result,
-            titleA: titleA,
-            titleB: titleB
+            titleA: titles.0,
+            titleB: titles.1
         )
 
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
@@ -55,10 +62,10 @@ private struct PreviewView: View {
     let titleA: String
     let titleB: String
 
-    @State private var showEroded = false
+    @State private var style: DiffStyle
     @State private var gain: Double
 
-    init(imageA: CGImage, imageB: CGImage, erosionRadius: Int, initialGain: Double, result: ImageComparison.Result, titleA: String, titleB: String) {
+    init(imageA: CGImage, imageB: CGImage, erosionRadius: Int, initialGain: Double, initialStyle: DiffStyle, result: ImageComparison.Result, titleA: String, titleB: String) {
         self.imageA = imageA
         self.imageB = imageB
         self.erosionRadius = erosionRadius
@@ -66,14 +73,11 @@ private struct PreviewView: View {
         self.titleA = titleA
         self.titleB = titleB
         self._gain = State(initialValue: initialGain)
+        self._style = State(initialValue: initialStyle)
     }
 
     private var diffImage: CGImage? {
-        let comparison = ImageComparison(erosionRadius: erosionRadius)
-        if showEroded {
-            return try? comparison.erodedDifferenceImage(imageA, imageB, gain: gain)
-        }
-        return try? comparison.differenceImage(imageA, imageB, gain: gain)
+        try? style.image(ImageComparison(erosionRadius: erosionRadius), imageA, imageB, gain: gain)
     }
 
     var body: some View {
@@ -84,7 +88,7 @@ private struct PreviewView: View {
                 if let diff = diffImage {
                     ImagePane(
                         cgImage: diff,
-                        title: showEroded ? "Difference (eroded)" : "Difference"
+                        title: "Difference (\(style.rawValue))"
                     )
                 }
             }
@@ -104,9 +108,13 @@ private struct PreviewView: View {
                     Slider(value: $gain, in: 1.0...256.0)
                         .frame(width: 160)
                 }
-                Toggle("Eroded diff", isOn: $showEroded)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                Picker("Diff", selection: $style) {
+                    ForEach(DiffStyle.allCases, id: \.self) { style in
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
             }
             .font(.system(.body, design: .monospaced))
             .padding(8)
