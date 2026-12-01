@@ -309,3 +309,53 @@ Comparing images of different sizes directly throws dimensionMismatch; this issu
 - `2026-12-01T17:25:38Z`: Related: #12 (other controlled changes).
 
 ---
+
+## 14: GoldenImageComparison.Options.copyToTemp overlaps roundTripToDisk and ignoreAlpha
+
++++
+status: new
+priority: medium
+kind: bug
+created: 2026-12-01T17:39:16Z
++++
+
+In Sources/GoldenImage/GoldenImageComparison.swift the option raw values are:
+
+- roundTripToDisk = 1 << 0  (1)
+- ignoreAlpha     = 2 << 0  (2)
+- copyToTemp      = 3 << 0  (3)
+- ignoreEdgeAAHalos = 1 << 2 (4)
+
+copyToTemp (3) is the union of roundTripToDisk and ignoreAlpha, so:
+
+1. options.contains(.copyToTemp) is true whenever both roundTripToDisk and ignoreAlpha are set.
+2. Setting .copyToTemp also turns on roundTripToDisk and ignoreAlpha.
+
+Expected: each option is an independent bit.
+
+---
+
+## 15: HDR comparison path ignores color-space mismatch that the SDR path rejects
+
++++
+status: new
+priority: low
+kind: bug
+created: 2026-12-01T17:39:16Z
++++
+
+CPUCompare.compareDetailed sends images to one of two paths:
+
+- SDR (8-bit): throws TextureComparisonError.colorSpaceMismatch when the two images have different color spaces.
+- HDR (float, >8bpc, or extended-range): draws both into extendedLinearSRGB and compares, with no color-space check.
+
+So the same pair of differently-tagged images throws or compares depending on bit depth.
+
+Repro:
+1. Take a 16-bit image (e.g. Tests/GoldenImageTests/Resources/alpha_blend.png) and a same-size Display P3 copy.
+2. ImageComparison().compare(a, b) returns a result.
+3. Do the same with 8-bit sRGB vs Display P3 copies: it throws colorSpaceMismatch.
+
+Expected: both paths behave the same way (either both reject or both convert).
+
+---
