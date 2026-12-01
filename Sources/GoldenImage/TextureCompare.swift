@@ -14,49 +14,30 @@ internal enum TextureComparisonError: Error {
     case dimensionMismatch
     /// Images have different color spaces and cannot be compared.
     case colorSpaceMismatch(lhs: CGColorSpace, rhs: CGColorSpace)
+    case metalUnavailable
+    case missingShader(String)
     /// Textures have different pixel formats and cannot be compared.
     case pixelFormatMismatch(lhs: MTLPixelFormat, rhs: MTLPixelFormat)
 }
 
 internal final class TextureCompare: Sendable {
-    static let shared = TextureCompare()
+    static let shared = Result { try TextureCompare() }
 
     let device: MTLDevice
     let commandQueue: MTLCommandQueue
     let psnrPipelineState: MTLComputePipelineState
     let lpipsInputPipelineState: MTLComputePipelineState
 
-    private init() {
-        guard let device = _MTLCreateSystemDefaultDevice() else {
-            fatalError("Metal is not supported on this device")
-        }
+    private init() throws {
+        let device = try unwrap(_MTLCreateSystemDefaultDevice(), TextureComparisonError.metalUnavailable)
         self.device = device
-
-        guard let commandQueue = device.makeCommandQueue() else {
-            fatalError("Failed to create Metal command queue")
+        commandQueue = try unwrap(device.makeCommandQueue(), TextureComparisonError.failedToCreateCommandBuffer)
+        let library = try device.makeDefaultLibrary(bundle: Bundle.module)
+        func makePipeline(_ name: String) throws -> MTLComputePipelineState {
+            try device.makeComputePipelineState(function: unwrap(library.makeFunction(name: name), TextureComparisonError.missingShader(name)))
         }
-        self.commandQueue = commandQueue
-
-        let library: MTLLibrary
-        if let bundleLibrary = try? device.makeDefaultLibrary(bundle: Bundle.module) {
-            library = bundleLibrary
-        } else if let defaultLibrary = device.makeDefaultLibrary() {
-            library = defaultLibrary
-        } else {
-            fatalError("Failed to load Metal shader library")
-        }
-
-        func makePipeline(_ name: String) -> MTLComputePipelineState {
-            guard let function = library.makeFunction(name: name) else {
-                fatalError("Failed to find Metal function '\(name)'")
-            }
-            guard let pipelineState = try? device.makeComputePipelineState(function: function) else {
-                fatalError("Failed to create Metal compute pipeline state for '\(name)'")
-            }
-            return pipelineState
-        }
-        psnrPipelineState = makePipeline("calculateSquaredDifferences")
-        lpipsInputPipelineState = makePipeline("makeLPIPSInput")
+        psnrPipelineState = try makePipeline("calculateSquaredDifferences")
+        lpipsInputPipelineState = try makePipeline("makeLPIPSInput")
     }
 
     /// Float formats compare with peak 1.0 (HDR); everything else with peak 255.
@@ -92,9 +73,8 @@ internal final class TextureCompare: Sendable {
     }
 
     private func dispatch(_ pipelineState: MTLComputePipelineState, width: Int, height: Int, encode: (MTLComputeCommandEncoder) -> Void) throws {
-        guard let commandBuffer = commandQueue.makeCommandBuffer(), let encoder = commandBuffer.makeComputeCommandEncoder() else {
-            throw TextureComparisonError.failedToCreateCommandBuffer
-        }
+        let commandBuffer = try unwrap(commandQueue.makeCommandBuffer(), TextureComparisonError.failedToCreateCommandBuffer)
+        let encoder = try unwrap(commandBuffer.makeComputeCommandEncoder(), TextureComparisonError.failedToCreateCommandBuffer)
         encoder.setComputePipelineState(pipelineState)
         encode(encoder)
         let threadgroupWidth = Int(sqrt(Double(pipelineState.maxTotalThreadsPerThreadgroup)))
@@ -102,9 +82,7 @@ internal final class TextureCompare: Sendable {
         encoder.endEncoding()
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
-        if let error = commandBuffer.error {
-            throw error
-        }
+        try commandBuffer.error.map { throw $0 }
     }
 
     /// Per-pixel sum of squared RGBA differences, in units where `peak` is full scale.
@@ -113,9 +91,7 @@ internal final class TextureCompare: Sendable {
         let width = textureA.width
         let height = textureA.height
         let pixelCount = width * height
-        guard let buffer = device.makeBuffer(length: pixelCount * MemoryLayout<Float>.stride, options: .storageModeShared) else {
-            throw TextureComparisonError.failedToCreateBuffer
-        }
+        let buffer = try unwrap(device.makeBuffer(length: pixelCount * MemoryLayout<Float>.stride, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer)
         let peak = Self.peak(for: textureA.pixelFormat)
         var scale = Float(peak)
         try dispatch(psnrPipelineState, width: width, height: height) { encoder in
@@ -133,11 +109,7 @@ internal final class TextureCompare: Sendable {
         let (errors, peak) = try squaredErrors(textureA, textureB)
         let divisor = Double(errors.count * 4)
         let erodedSum = CPUCompare.erodeErrorMap(errors, width: textureA.width, height: textureA.height, radius: erosionRadius)
-        func psnr(_ mse: Double) -> Double {
-            // 120 dB cap matches ImageMagick.
-            mse == 0 ? 120.0 : min(20.0 * log10(peak / sqrt(mse)), 120.0)
-        }
-        return CPUCompare.DetailedResult(psnr: psnr(errors.reduce(0, +) / divisor), erodedPSNR: psnr(erodedSum / divisor))
+        return CPUCompare.DetailedResult(psnr: CPUCompare.psnr(mse: errors.reduce(0, +) / divisor, peak: peak), erodedPSNR: CPUCompare.psnr(mse: erodedSum / divisor, peak: peak))
     }
 
     func differenceImage(_ textureA: MTLTexture, _ textureB: MTLTexture, erosionRadius: Int?, gain: Double) throws -> CGImage {
@@ -151,9 +123,7 @@ internal final class TextureCompare: Sendable {
         let width = texture.width
         let height = texture.height
         let count = width * height * 3
-        guard let buffer = device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModeShared) else {
-            throw TextureComparisonError.failedToCreateBuffer
-        }
+        let buffer = try unwrap(device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer)
         var encodeSRGB: UInt32 = isLinear ? 1 : 0
         try dispatch(lpipsInputPipelineState, width: width, height: height) { encoder in
             encoder.setTexture(texture, index: 0)

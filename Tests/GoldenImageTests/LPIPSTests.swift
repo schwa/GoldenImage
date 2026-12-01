@@ -31,6 +31,13 @@ internal struct LPIPSTests {
     }
 
     @Test
+    func rejectsMalformedWeights() {
+        #expect(throws: LPIPSError.self) {
+            try LPIPS.parseWeights(Data(count: 1_000))
+        }
+    }
+
+    @Test
     func rejectsTinyImages() throws {
         let context = try #require(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let image = try #require(context.makeImage())

@@ -131,27 +131,16 @@ public extension ImageComparison {
 public extension ImageComparison {
     @MainActor
     func compare(_ lhs: Image, _ rhs: Image, erosionRadius: Int? = nil) throws -> Result {
-        let renderer1 = ImageRenderer(content: lhs)
-        let renderer2 = ImageRenderer(content: rhs)
-
-        guard let lhsImage = renderer1.cgImage else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        guard let rhsImage = renderer2.cgImage else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        return try compare(lhsImage, rhsImage, erosionRadius: erosionRadius)
+        try compare(unwrap(ImageRenderer(content: lhs).cgImage), unwrap(ImageRenderer(content: rhs).cgImage), erosionRadius: erosionRadius)
     }
 }
 
 private func loadImage(at url: URL) throws -> CGImage {
-    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-        let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-        throw TextureComparisonError.failedToCreateTexture
-    }
-    return image
+    try unwrap(CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+}
+
+private func cgImage(_ image: CIImage) throws -> CGImage {
+    try unwrap(CIContext().createCGImage(image, from: image.extent))
 }
 
 public extension ImageComparison {
@@ -167,32 +156,12 @@ public extension ImageComparison {
 
 public extension ImageComparison {
     func compare(_ lhs: CIImage, _ rhs: CIImage, erosionRadius: Int? = nil) throws -> Result {
-        let context = CIContext()
-
-        guard let lhsImage = context.createCGImage(lhs, from: lhs.extent) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        guard let rhsImage = context.createCGImage(rhs, from: rhs.extent) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        return try compare(lhsImage, rhsImage, erosionRadius: erosionRadius)
+        try compare(cgImage(lhs), cgImage(rhs), erosionRadius: erosionRadius)
     }
 
     /// Create a grayscale difference image between two CIImages.
     func differenceImage(_ lhs: CIImage, _ rhs: CIImage, gain: Double = 1.0) throws -> CGImage {
-        let context = CIContext()
-
-        guard let lhsImage = context.createCGImage(lhs, from: lhs.extent) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        guard let rhsImage = context.createCGImage(rhs, from: rhs.extent) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        return try differenceImage(lhsImage, rhsImage, gain: gain)
+        try differenceImage(cgImage(lhs), cgImage(rhs), gain: gain)
     }
 }
 
@@ -200,16 +169,16 @@ public extension ImageComparison {
     /// Compare two textures on the GPU. Both must have the same size and pixel format.
     /// Float pixel formats are compared as HDR (peak 1.0); others with peak 255.
     func compare(_ lhs: MTLTexture, _ rhs: MTLTexture, erosionRadius: Int? = nil) throws -> Result {
-        let detailed = try TextureCompare.shared.compare(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius)
+        let detailed = try TextureCompare.shared.get().compare(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius)
         return Result(psnr: detailed.psnr, erodedPSNR: detailed.erodedPSNR)
     }
 
     func differenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, gain: Double = 1.0) throws -> CGImage {
-        try TextureCompare.shared.differenceImage(lhs, rhs, erosionRadius: nil, gain: gain)
+        try TextureCompare.shared.get().differenceImage(lhs, rhs, erosionRadius: nil, gain: gain)
     }
 
     func erodedDifferenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, erosionRadius: Int? = nil, gain: Double = 1.0) throws -> CGImage {
-        try TextureCompare.shared.differenceImage(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius, gain: gain)
+        try TextureCompare.shared.get().differenceImage(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius, gain: gain)
     }
 
     /// LPIPS distance between two textures. RGB is used as stored; alpha is ignored.
@@ -217,6 +186,6 @@ public extension ImageComparison {
     ///   sRGB encoding. When `nil`, `_srgb` and float formats count as linear and other
     ///   formats as already sRGB-encoded.
     func perceptualDistance(_ lhs: MTLTexture, _ rhs: MTLTexture, isLinear: Bool? = nil) throws -> Double {
-        try TextureCompare.shared.perceptualDistance(lhs, rhs, isLinear: isLinear)
+        try TextureCompare.shared.get().perceptualDistance(lhs, rhs, isLinear: isLinear)
     }
 }

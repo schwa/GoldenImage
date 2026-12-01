@@ -6,86 +6,28 @@ internal struct CPUCompare: Sendable {
     /// `(2 * erosionRadius + 1)` square. Defaults to 1 (3×3 kernel).
     var erosionRadius: Int = 1
 
+    /// Detailed PSNR result from a CPU comparison.
+    struct DetailedResult {
+        /// Standard PSNR, in dB (capped at 120).
+        var psnr: Double
+        /// Edge-aware PSNR, in dB (capped at 120). See `ImageComparison.Result.erodedPSNR`.
+        var erodedPSNR: Double
+    }
+
     /// Create a grayscale difference image between two CGImages.
     /// Each pixel's intensity represents the normalized difference (0 = identical, 1 = max difference).
     /// - Parameters:
-    ///   - lhs: First image to compare
-    ///   - rhs: Second image to compare
     ///   - eroded: If true, apply a `(2r+1)×(2r+1)` morphological erosion to the difference
     ///     map (where `r` is `erosionRadius`) so thin differences (such as AA halos along
     ///     edges) are suppressed.
     ///   - gain: Multiplier applied to the normalized per-pixel difference before clamping
-    ///     to `[0, 1]`. Use values >1 to exaggerate very subtle differences (e.g. `gain: 32`
-    ///     makes a 1/255 channel diff fully visible). Defaults to 1.0 (no amplification).
-    /// - Returns: A grayscale CGImage showing per-pixel differences
+    ///     to `[0, 1]`. Use values >1 to exaggerate very subtle differences.
     /// - Throws: TextureComparisonError if images have mismatched dimensions or color spaces
     func differenceImage(_ lhs: CGImage, _ rhs: CGImage, eroded: Bool = false, gain: Double = 1.0) throws -> CGImage {
         precondition(gain > 0, "gain must be > 0")
-        guard lhs.width == rhs.width, lhs.height == rhs.height else {
-            throw TextureComparisonError.dimensionMismatch
-        }
-
-        guard let lhsColorSpace = lhs.colorSpace,
-            let rhsColorSpace = rhs.colorSpace else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        guard lhsColorSpace == rhsColorSpace else {
-            throw TextureComparisonError.colorSpaceMismatch(lhs: lhsColorSpace, rhs: rhsColorSpace)
-        }
-
-        let width = lhs.width
-        let height = lhs.height
-        let bytesPerPixel = 4
-        let bytesPerRow = width * bytesPerPixel
-        let totalBytes = width * height * bytesPerPixel
-
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-
-        var pixelsA = [UInt8](repeating: 0, count: totalBytes)
-        var pixelsB = [UInt8](repeating: 0, count: totalBytes)
-
-        guard let contextA = CGContext(
-            data: &pixelsA,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        guard let contextB = CGContext(
-            data: &pixelsB,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        contextA.draw(lhs, in: CGRect(x: 0, y: 0, width: width, height: height))
-        contextB.draw(rhs, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        var squaredErrors = [Double](repeating: 0, count: width * height)
-        for i in 0..<(width * height) {
-            let pixelIndex = i * bytesPerPixel
-            var sum = 0.0
-            for channel in 0..<4 {
-                let diff = Double(pixelsA[pixelIndex + channel]) - Double(pixelsB[pixelIndex + channel])
-                sum += diff * diff
-            }
-            squaredErrors[i] = sum
-        }
-        return try Self.differenceImage(squaredErrors: squaredErrors, width: width, peak: 255, erosionRadius: eroded ? erosionRadius : nil, gain: gain)
+        try Self.validateSDR(lhs, rhs)
+        let errors = try Self.squaredErrors(Pixels.rgba8(lhs, colorSpace: ColorSpaces.linearSRGB), Pixels.rgba8(rhs, colorSpace: ColorSpaces.linearSRGB))
+        return try Self.differenceImage(squaredErrors: errors, width: lhs.width, peak: 255, erosionRadius: eroded ? erosionRadius : nil, gain: gain)
     }
 
     /// Grayscale difference image from per-pixel summed squared RGBA errors. Intensity is the
@@ -96,60 +38,70 @@ internal struct CPUCompare: Sendable {
         let height = squaredErrors.count / width
         let maxDistance = 2 * peak
         var grayscalePixels = squaredErrors.map { UInt8(min(sqrt($0) / maxDistance * gain, 1.0) * 255.0) }
-
-        if let r = erosionRadius {
+        if let erosionRadius {
             let source = grayscalePixels
             for y in 0..<height {
-                for x in 0..<width {
-                    let idx = y * width + x
-                    if source[idx] == 0 {
-                        continue
-                    }
-                    if x < r || y < r || x >= width - r || y >= height - r {
-                        grayscalePixels[idx] = 0
-                        continue
-                    }
-                    var anyZero = false
-                    neighborLoop: for dy in -r...r {
-                        for dx in -r...r where dx != 0 || dy != 0 {
-                            if source[(y + dy) * width + (x + dx)] == 0 {
-                                anyZero = true
-                                break neighborLoop
-                            }
-                        }
-                    }
-                    if anyZero {
-                        grayscalePixels[idx] = 0
-                    }
+                for x in 0..<width where source[y * width + x] != 0 && hasZeroNeighbor(source, x: x, y: y, width: width, radius: erosionRadius) {
+                    grayscalePixels[y * width + x] = 0
                 }
             }
         }
-
-        guard let grayColorSpace = CGColorSpace(name: CGColorSpace.linearGray) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-        guard let outputContext = CGContext(data: &grayscalePixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: grayColorSpace, bitmapInfo: CGImageAlphaInfo.none.rawValue), let outputImage = outputContext.makeImage() else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-        return outputImage
+        return try Pixels.grayImage(grayscalePixels, width: width, height: height)
     }
 
-    /// Detailed PSNR result from a CPU comparison.
-    struct DetailedResult {
-        /// Standard PSNR, in dB (capped at 120).
-        var psnr: Double
-        /// Edge-aware PSNR, in dB (capped at 120). See `ImageComparison.Result.erodedPSNR`.
-        var erodedPSNR: Double
+    /// True if any pixel in the `(2r+1)×(2r+1)` neighborhood is zero. Pixels within `radius`
+    /// of the border count as having a zero neighbor (conservative).
+    private static func hasZeroNeighbor<Value: Numeric>(_ values: [Value], x: Int, y: Int, width: Int, radius: Int) -> Bool {
+        let height = values.count / width
+        if x < radius || y < radius || x >= width - radius || y >= height - radius {
+            return true
+        }
+        for dy in -radius...radius {
+            for dx in -radius...radius where values[(y + dy) * width + (x + dx)] == 0 {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Sum of error-map values that survive `(2r+1)×(2r+1)` morphological erosion.
+    static func erodeErrorMap(_ errorMap: [Double], width: Int, height: Int, radius: Int) -> Double {
+        var erodedSum = 0.0
+        for y in 0..<height {
+            for x in 0..<width where errorMap[y * width + x] != 0 && !hasZeroNeighbor(errorMap, x: x, y: y, width: width, radius: radius) {
+                erodedSum += errorMap[y * width + x]
+            }
+        }
+        return erodedSum
+    }
+
+    /// PSNR in dB, capped at 120 (ImageMagick's value for identical images).
+    static func psnr(mse: Double, peak: Double) -> Double {
+        mse == 0 ? 120.0 : min(20.0 * log10(peak / sqrt(mse)), 120.0)
+    }
+
+    /// Per-pixel sum of squared RGBA differences.
+    static func squaredErrors<Component: BinaryInteger>(_ lhs: [Component], _ rhs: [Component]) -> [Double] {
+        squaredErrors(lhs.map(Double.init), rhs.map(Double.init))
+    }
+
+    static func squaredErrors(_ lhs: [Float], _ rhs: [Float]) -> [Double] {
+        squaredErrors(lhs.map(Double.init), rhs.map(Double.init))
+    }
+
+    private static func squaredErrors(_ lhs: [Double], _ rhs: [Double]) -> [Double] {
+        stride(from: 0, to: lhs.count, by: 4).map { index in
+            (0..<4).reduce(0.0) { sum, channel in
+                let diff = lhs[index + channel] - rhs[index + channel]
+                return sum + diff * diff
+            }
+        }
     }
 
     /// Returns true if the image has float components or a high-bit-depth representation
     /// that warrants an HDR comparison path.
     static func isHDR(_ image: CGImage) -> Bool {
-        let bitmapInfo = image.bitmapInfo
-        if bitmapInfo.contains(.floatComponents) {
-            return true
-        }
-        if image.bitsPerComponent > 8 {
+        if image.bitmapInfo.contains(.floatComponents) || image.bitsPerComponent > 8 {
             return true
         }
         // Extended-range color spaces imply HDR-capable content even at 8-bit.
@@ -161,205 +113,39 @@ internal struct CPUCompare: Sendable {
 
     /// Compare two CGImages on the CPU and return both standard and edge-aware PSNR.
     ///
-    /// The edge-aware variant applies a 3×3 morphological erosion (minimum filter) to the
-    /// per-pixel squared-error map before averaging — any pixel with a zero-error neighbor is
-    /// treated as zero. This suppresses single-pixel anti-aliasing halos along shape edges
-    /// while preserving solid regions of error.
+    /// The edge-aware variant applies a morphological erosion to the per-pixel squared-error
+    /// map before averaging, suppressing thin anti-aliasing halos while keeping solid error.
     ///
-    /// Dispatches to an HDR (32-bit float, linear, peak=1.0) path when either input has
-    /// float components, >8bpc, or an extended-range color space. Otherwise uses the
-    /// standard 8-bit linearSRGB path (peak=255).
+    /// Uses an HDR path (32-bit float, extended linear sRGB, peak 1.0) when either input has
+    /// float components, >8bpc, or an extended-range color space. Otherwise uses 8-bit linear
+    /// sRGB with peak 255.
     func compareDetailed(_ lhs: CGImage, _ rhs: CGImage) throws -> DetailedResult {
+        guard lhs.width == rhs.width, lhs.height == rhs.height else {
+            throw TextureComparisonError.dimensionMismatch
+        }
+        let errors: [Double]
+        let peak: Double
         if Self.isHDR(lhs) || Self.isHDR(rhs) {
-            return try compareDetailedHDR(lhs, rhs)
+            errors = try Self.squaredErrors(Pixels.rgbaFloat(lhs), Pixels.rgbaFloat(rhs))
+            peak = 1.0
+        } else {
+            try Self.validateSDR(lhs, rhs)
+            errors = try Self.squaredErrors(Pixels.rgba8(lhs, colorSpace: ColorSpaces.linearSRGB), Pixels.rgba8(rhs, colorSpace: ColorSpaces.linearSRGB))
+            peak = 255.0
         }
-        return try compareDetailedSDR(lhs, rhs)
+        let divisor = Double(errors.count * 4)
+        let erodedSum = Self.erodeErrorMap(errors, width: lhs.width, height: lhs.height, radius: erosionRadius)
+        return DetailedResult(psnr: Self.psnr(mse: errors.reduce(0, +) / divisor, peak: peak), erodedPSNR: Self.psnr(mse: erodedSum / divisor, peak: peak))
     }
 
-    /// HDR comparison path: draws both images into a 32-bit float extended-linear-sRGB
-    /// context and computes PSNR with peak=1.0.
-    private func compareDetailedHDR(_ lhs: CGImage, _ rhs: CGImage) throws -> DetailedResult {
+    private static func validateSDR(_ lhs: CGImage, _ rhs: CGImage) throws {
         guard lhs.width == rhs.width, lhs.height == rhs.height else {
             throw TextureComparisonError.dimensionMismatch
         }
-
-        let width = lhs.width
-        let height = lhs.height
-        let pixelCount = width * height
-        let bytesPerPixel = 16 // RGBA, 4×Float32
-        let bytesPerRow = width * bytesPerPixel
-        let floatCount = pixelCount * 4
-
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue
-            | CGBitmapInfo.floatComponents.rawValue
-            | CGImageAlphaInfo.premultipliedLast.rawValue
-
-        var pixelsA = [Float](repeating: 0, count: floatCount)
-        var pixelsB = [Float](repeating: 0, count: floatCount)
-
-        guard let contextA = CGContext(
-            data: &pixelsA,
-            width: width,
-            height: height,
-            bitsPerComponent: 32,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-        guard let contextB = CGContext(
-            data: &pixelsB,
-            width: width,
-            height: height,
-            bitsPerComponent: 32,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        contextA.draw(lhs, in: CGRect(x: 0, y: 0, width: width, height: height))
-        contextB.draw(rhs, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        var errorMap = [Double](repeating: 0, count: pixelCount)
-        var sumSquaredDiff: Double = 0.0
-        for i in 0..<pixelCount {
-            let p = i * 4
-            let dR = Double(pixelsA[p]) - Double(pixelsB[p])
-            let dG = Double(pixelsA[p + 1]) - Double(pixelsB[p + 1])
-            let dB = Double(pixelsA[p + 2]) - Double(pixelsB[p + 2])
-            let dA = Double(pixelsA[p + 3]) - Double(pixelsB[p + 3])
-            let sq = dR * dR + dG * dG + dB * dB + dA * dA
-            errorMap[i] = sq
-            sumSquaredDiff += sq
-        }
-
-        let erodedSum = Self.erodeErrorMap(errorMap, width: width, height: height, radius: erosionRadius)
-
-        let divisor = Double(pixelCount * 4)
-        let mse = sumSquaredDiff / divisor
-        let erodedMSE = erodedSum / divisor
-        let peak = 1.0
-        let psnr = mse == 0 ? 120.0 : min(20.0 * log10(peak / sqrt(mse)), 120.0)
-        let erodedPSNR = erodedMSE == 0 ? 120.0 : min(20.0 * log10(peak / sqrt(erodedMSE)), 120.0)
-        return DetailedResult(psnr: psnr, erodedPSNR: erodedPSNR)
-    }
-
-    /// Sum of error-map values that survive `(2r+1)×(2r+1)` morphological erosion
-    /// (shared by SDR and HDR paths). Border pixels within `r` of the edge are
-    /// treated as having an implicit zero neighbor (conservative).
-    static func erodeErrorMap(_ errorMap: [Double], width: Int, height: Int, radius r: Int) -> Double {
-        var erodedSum: Double = 0.0
-        for y in 0..<height {
-            for x in 0..<width {
-                let idx = y * width + x
-                let value = errorMap[idx]
-                if value == 0 { continue }
-                if x < r || y < r || x >= width - r || y >= height - r { continue }
-                var anyZero = false
-                neighborLoop: for dy in -r...r {
-                    for dx in -r...r where dx != 0 || dy != 0 {
-                        if errorMap[(y + dy) * width + (x + dx)] == 0 {
-                            anyZero = true
-                            break neighborLoop
-                        }
-                    }
-                }
-                if !anyZero { erodedSum += value }
-            }
-        }
-        return erodedSum
-    }
-
-    private func compareDetailedSDR(_ lhs: CGImage, _ rhs: CGImage) throws -> DetailedResult {
-        guard lhs.width == rhs.width, lhs.height == rhs.height else {
-            throw TextureComparisonError.dimensionMismatch
-        }
-
-        guard let lhsColorSpace = lhs.colorSpace,
-            let rhsColorSpace = rhs.colorSpace else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
+        let lhsColorSpace = try unwrap(lhs.colorSpace)
+        let rhsColorSpace = try unwrap(rhs.colorSpace)
         guard lhsColorSpace == rhsColorSpace else {
             throw TextureComparisonError.colorSpaceMismatch(lhs: lhsColorSpace, rhs: rhsColorSpace)
         }
-        // (remainder of body unchanged; HDR dispatch happens in compareDetailed)
-
-        let width = lhs.width
-        let height = lhs.height
-        let bytesPerPixel = 4
-        let bytesPerRow = width * bytesPerPixel
-        let totalBytes = width * height * bytesPerPixel
-
-        guard let colorSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-
-        var pixelsA = [UInt8](repeating: 0, count: totalBytes)
-        var pixelsB = [UInt8](repeating: 0, count: totalBytes)
-
-        guard let contextA = CGContext(
-            data: &pixelsA,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        guard let contextB = CGContext(
-            data: &pixelsB,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
-        contextA.draw(lhs, in: CGRect(x: 0, y: 0, width: width, height: height))
-        contextB.draw(rhs, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        let pixelCount = width * height
-
-        // Per-pixel sum of squared channel differences (RGBA).
-        var errorMap = [Double](repeating: 0, count: pixelCount)
-        var sumSquaredDiff: Double = 0.0
-
-        for i in 0..<pixelCount {
-            let pixelIndex = i * bytesPerPixel
-
-            let diffR = Double(pixelsA[pixelIndex]) - Double(pixelsB[pixelIndex])
-            let diffG = Double(pixelsA[pixelIndex + 1]) - Double(pixelsB[pixelIndex + 1])
-            let diffB = Double(pixelsA[pixelIndex + 2]) - Double(pixelsB[pixelIndex + 2])
-            let diffA = Double(pixelsA[pixelIndex + 3]) - Double(pixelsB[pixelIndex + 3])
-
-            let sq = diffR * diffR + diffG * diffG + diffB * diffB + diffA * diffA
-            errorMap[i] = sq
-            sumSquaredDiff += sq
-        }
-
-        let erodedSum = Self.erodeErrorMap(errorMap, width: width, height: height, radius: erosionRadius)
-
-        let divisor = Double(pixelCount * 4)
-        let mse = sumSquaredDiff / divisor
-        let erodedMSE = erodedSum / divisor
-
-        let psnr: Double = mse == 0 ? 120.0 : min(20.0 * log10(255.0 / sqrt(mse)), 120.0)
-        let erodedPSNR: Double = erodedMSE == 0 ? 120.0 : min(20.0 * log10(255.0 / sqrt(erodedMSE)), 120.0)
-
-        return DetailedResult(psnr: psnr, erodedPSNR: erodedPSNR)
     }
 }

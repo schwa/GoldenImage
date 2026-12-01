@@ -18,52 +18,11 @@ internal func _MTLCreateSystemDefaultDevice() -> MTLDevice? {
 /// MTKTextureLoader unpremultiplies alpha for rendering workflows, but we need premultiplied
 /// alpha to match the CPU comparison path and produce correct PSNR values.
 internal func makeTexture(from image: CGImage, device: MTLDevice) throws -> MTLTexture {
-    guard let linearColorSpace = CGColorSpace(name: CGColorSpace.linearSRGB) else {
-        throw TextureComparisonError.failedToCreateTexture
-    }
-
-    let width = image.width
-    let height = image.height
-    let bytesPerPixel = 4
-    let bytesPerRow = width * bytesPerPixel
-    let totalBytes = width * height * bytesPerPixel
-
-    let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-    var pixels = [UInt8](repeating: 0, count: totalBytes)
-
-    guard let context = CGContext(
-        data: &pixels,
-        width: width,
-        height: height,
-        bitsPerComponent: 8,
-        bytesPerRow: bytesPerRow,
-        space: linearColorSpace,
-        bitmapInfo: bitmapInfo
-    ) else {
-        throw TextureComparisonError.failedToCreateTexture
-    }
-
-    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-        pixelFormat: .rgba8Unorm,
-        width: width,
-        height: height,
-        mipmapped: false
-    )
+    let pixels = try Pixels.rgba8(image, colorSpace: ColorSpaces.linearSRGB)
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: image.width, height: image.height, mipmapped: false)
     descriptor.usage = [.shaderRead]
-
-    guard let texture = device.makeTexture(descriptor: descriptor) else {
-        throw TextureComparisonError.failedToCreateTexture
-    }
-
-    texture.replace(
-        region: MTLRegionMake2D(0, 0, width, height),
-        mipmapLevel: 0,
-        withBytes: pixels,
-        bytesPerRow: bytesPerRow
-    )
-
+    let texture = try unwrap(device.makeTexture(descriptor: descriptor))
+    texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: image.width * 4)
     return texture
 }
 
@@ -74,17 +33,8 @@ extension FileManager {
         }
 
         return contents.first { fileURL in
-            let filename = fileURL.deletingPathExtension().lastPathComponent
-            guard filename == name else {
-                return false
-            }
-
-            guard let resourceValues = try? fileURL.resourceValues(forKeys: [.contentTypeKey]),
-                let contentType = resourceValues.contentType else {
-                return false
-            }
-
-            return contentType.conforms(to: conformingTo)
+            let contentType = (try? fileURL.resourceValues(forKeys: [.contentTypeKey]))?.contentType
+            return fileURL.deletingPathExtension().lastPathComponent == name && contentType?.conforms(to: conformingTo) == true
         }
     }
 }
@@ -92,11 +42,11 @@ extension FileManager {
 extension CGImage {
     func write(to url: URL, type: UTType? = nil, properties: [CFString: Any] = [:]) throws {
         let uti = type ?? UTType(filenameExtension: url.pathExtension) ?? .png
-        guard let imageDestination = CGImageDestinationCreateWithURL(url as CFURL, uti.identifier as CFString, 1, nil) else {
-            throw NSError(domain: "GoldenImage", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create image destination at \(url.path)"])
+        let destination = CGImageDestinationCreateWithURL(url as CFURL, uti.identifier as CFString, 1, nil)
+        if let destination {
+            CGImageDestinationAddImage(destination, self, properties as CFDictionary)
         }
-        CGImageDestinationAddImage(imageDestination, self, properties as CFDictionary)
-        guard CGImageDestinationFinalize(imageDestination) else {
+        guard let destination, CGImageDestinationFinalize(destination) else {
             throw NSError(domain: "GoldenImage", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to write image to \(url.path)"])
         }
     }

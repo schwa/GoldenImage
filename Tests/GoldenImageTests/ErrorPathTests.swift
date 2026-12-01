@@ -165,6 +165,16 @@ internal struct ErrorPathTests {
     }
 
     @Test
+    func writingWithoutExtensionDefaultsToPNG() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "image")
+        try makeImage(width: 4, height: 4).write(to: url)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        #expect(CGImageSourceGetType(source) as String? == "public.png")
+    }
+
+    @Test
     func writingToUnwritablePathThrows() throws {
         let image = try makeImage(width: 4, height: 4)
         #expect(throws: (any Error).self) {

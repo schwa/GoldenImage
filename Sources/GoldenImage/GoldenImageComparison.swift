@@ -74,8 +74,8 @@ public struct GoldenImageComparison {
         // Find golden image in the directory
         let goldenImageURL = FileManager.default.url(ofDirectory: imageDirectory, named: name, conformingTo: .image)
 
-        guard let extendedLinearSRGB = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
-            throw GoldenImageError.failedToCreateColorSpace
+        func normalize(_ image: CGImage) throws -> CGImage {
+            try unwrap(image.copy(colorSpace: ColorSpaces.extendedLinearSRGB), GoldenImageError.failedToNormalizeImage)
         }
 
         // If no golden image exists, always save the input image for manual copying
@@ -86,10 +86,7 @@ public struct GoldenImageComparison {
             try FileManager.default.createDirectory(at: tempURL.deletingLastPathComponent(), withIntermediateDirectories: true)
 
             // Normalize to extended linear sRGB before saving
-            guard let normalizedImage = image.copy(colorSpace: extendedLinearSRGB) else {
-                throw GoldenImageError.failedToNormalizeImage
-            }
-            try normalizedImage.write(to: tempURL)
+            try normalize(image).write(to: tempURL)
 
             throw GoldenImageError.noGoldenImage(savedTo: tempURL)
         }
@@ -101,10 +98,8 @@ public struct GoldenImageComparison {
         }
 
         // Normalize both images to extended linear sRGB for consistent comparison
-        guard let normalizedInput = image.copy(colorSpace: extendedLinearSRGB),
-            let normalizedGolden = goldenImage.copy(colorSpace: extendedLinearSRGB) else {
-            throw GoldenImageError.failedToNormalizeImage
-        }
+        let normalizedInput = try normalize(image)
+        let normalizedGolden = try normalize(goldenImage)
 
         // Validate dimensions match
         guard normalizedInput.width == normalizedGolden.width,
@@ -121,16 +116,9 @@ public struct GoldenImageComparison {
             try normalizedInput.write(to: tempURL)
             defer { try? FileManager.default.removeItem(at: tempURL) }
 
-            guard let imageSource = CGImageSourceCreateWithURL(tempURL as CFURL, nil),
-                let reloadedImage = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) else {
-                throw GoldenImageError.noGoldenImage(savedTo: nil)
-            }
-
-            // Normalize reloaded image to extended linear sRGB (PNG may lose extended range flag)
-            guard let normalizedReloaded = reloadedImage.copy(colorSpace: extendedLinearSRGB) else {
-                throw GoldenImageError.failedToNormalizeImage
-            }
-            comparisonImage = normalizedReloaded
+            let reloadedImage = try unwrap(CGImageSourceCreateWithURL(tempURL as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }, GoldenImageError.noGoldenImage(savedTo: nil))
+            // PNG may lose the extended-range flag.
+            comparisonImage = try normalize(reloadedImage)
         } else {
             comparisonImage = normalizedInput
         }
@@ -141,7 +129,7 @@ public struct GoldenImageComparison {
         let result = try ImageComparison().compare(comparisonImage, normalizedGolden)
 
         let isMatch = result.psnr >= psnrThreshold
-            || (options.contains(.ignoreEdgeAAHalos) && (result.erodedPSNR ?? 0) >= psnrThreshold)
+            || (options.contains(.ignoreEdgeAAHalos) && result.erodedPSNR.map { $0 >= psnrThreshold } == true)
         var outcome = Outcome(psnr: result.psnr, erodedPSNR: result.erodedPSNR, isMatch: isMatch)
         if !isMatch {
             try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
