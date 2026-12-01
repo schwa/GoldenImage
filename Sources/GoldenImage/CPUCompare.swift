@@ -98,7 +98,7 @@ internal struct CPUCompare: Sendable {
 
     /// Per-pixel sum of squared RGBA differences.
     static func squaredErrors<Component: BinaryInteger>(_ lhs: [Component], _ rhs: [Component]) -> [Double] {
-        squaredErrors(lhs.map(Double.init), rhs.map(Double.init))
+        squaredErrors(lhs.map { Double($0) }, rhs.map { Double($0) })
     }
 
     static func squaredErrors(_ lhs: [Float], _ rhs: [Float]) -> [Double] {
