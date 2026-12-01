@@ -117,6 +117,19 @@ public extension ImageComparison {
 }
 
 public extension ImageComparison {
+    /// LPIPS (AlexNet, v0.1) perceptual distance. 0 means identical; lower is closer.
+    ///
+    /// Images are read as sRGB and composited over black. Both sides must be at least 31 pixels.
+    func perceptualDistance(_ lhs: CGImage, _ rhs: CGImage) throws -> Double {
+        try LPIPS.shared.get().distance(lhs, rhs)
+    }
+
+    func perceptualDistance(_ lhs: URL, _ rhs: URL) throws -> Double {
+        try perceptualDistance(loadImage(at: lhs), loadImage(at: rhs))
+    }
+}
+
+public extension ImageComparison {
     @MainActor
     func compare(_ lhs: Image, _ rhs: Image, erosionRadius: Int? = nil) throws -> Result {
         let renderer1 = ImageRenderer(content: lhs)

@@ -28,6 +28,9 @@ let package = Package(
             exclude: [
                 "TextureComparison.metal"
             ],
+            resources: [
+                .copy("Resources/lpips-alex.bin")
+            ],
             swiftSettings: [
                 .define("METAL_COMPILER_PLUGIN_DEBUG", .when(configuration: .debug))
             ],

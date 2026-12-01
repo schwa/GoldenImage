@@ -227,10 +227,12 @@ Plugins/MetalCompilerPlugin is a local copy of functionality already provided by
 ## 11: No perceptual metric (LPIPS): comparisons are PSNR-only
 
 +++
-status: new
+status: closed
 priority: low
 kind: feature
 created: 2026-11-30T23:31:11Z
+updated: 2026-12-01T17:21:31Z
+closed: 2026-12-01T17:21:31Z
 +++
 
 GoldenImage scores images only by PSNR (plus the eroded and HDR variants). PSNR counts pixel error, so it rewards blur and does not track what a person sees: a soft image can score higher than a crisp one that looks closer.

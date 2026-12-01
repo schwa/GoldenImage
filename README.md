@@ -97,6 +97,23 @@ spaces are automatically routed to an HDR comparison path that uses a
 `peak=1.0` reference (vs. `peak=255` for 8-bit SDR). Detection is based on
 `CGImage.bitmapInfo`, `bitsPerComponent`, and the color space.
 
+### Perceptual distance (LPIPS)
+
+PSNR counts pixel error, so it rewards blur. `perceptualDistance` returns
+[LPIPS](https://arxiv.org/abs/1801.03924) (AlexNet, v0.1), which tracks human
+judgement better. 0 means identical; lower is closer.
+
+```swift
+let distance = try ImageComparison().perceptualDistance(image1, image2)
+```
+
+It runs on the GPU with MPSGraph. Images are read as sRGB and composited over
+black. Both sides must be at least 31 pixels. The CLI prints it with `--lpips`.
+
+The weights (`Sources/GoldenImage/Resources/lpips-alex.bin`, float16) come
+from `Scripts/export_lpips_weights.py export`. The LPIPS weights are BSD-2
+(Zhang et al.); the AlexNet weights are from torchvision (BSD-3).
+
 ### Golden-image testing
 
 ```swift
@@ -150,6 +167,7 @@ for flags and usage.
 | Difference image          | ✅ | ❌ |
 | Eroded difference image   | ✅ | ❌ |
 | Color-space mismatch check| ✅ | ❌ |
+| LPIPS (`perceptualDistance`) | CGImage / URL only | ❌ |
 
 The `MTLTexture` overload is an opt-in fast path for Metal-native callers.
 All other overloads go through the fully-featured CPU implementation.

@@ -33,6 +33,9 @@ internal struct GoldenImageCLI: ParsableCommand {
     @Option(name: .long, help: "Erosion kernel radius in pixels for edge-aware (eroded) comparison. 1 = 3×3 (suppresses 1px halos, default), 2 = 5×5 (suppresses 2px halos), etc.")
     var erosionRadius: Int = 1
 
+    @Flag(name: .long, help: "Also print the LPIPS perceptual distance (AlexNet; 0 = identical, lower is closer). Does not affect the match result.")
+    var lpips: Bool = false
+
     @Flag(name: [.long, .customShort("p")], help: "Open a window showing image A, image B, and the difference image. macOS only.")
     var preview: Bool = false
 
@@ -69,6 +72,11 @@ internal struct GoldenImageCLI: ParsableCommand {
             } else {
                 print("Eroded PSNR: \(erodedPSNR) \(suffix)")
             }
+        }
+
+        if lpips {
+            let distance = try comparison.perceptualDistance(cgImage1, cgImage2)
+            print("LPIPS: \(distance.formatted(.number.precision(.fractionLength(4))))")
         }
 
         let psnrPasses = result.psnr >= threshold
