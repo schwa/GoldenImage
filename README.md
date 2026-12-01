@@ -59,7 +59,7 @@ The `ImageComparison` type has overloads for:
 
 - `CGImage` — Core Graphics images (CPU path)
 - `CIImage` — Core Image (rendered to CGImage first, CPU path)
-- `MTLTexture` — Metal textures (GPU path, SDR only; see *Feature matrix* below)
+- `MTLTexture` — Metal textures (GPU path; see *Feature matrix* below)
 - `URL` — Loads the file, then uses the CPU path
 - `SwiftUI.Image` — Rendered via `ImageRenderer`, CPU path
 
@@ -162,15 +162,18 @@ for flags and usage.
 | Feature                   | CGImage / URL / CIImage / Image | MTLTexture |
 |---------------------------|:-:|:-:|
 | Standard PSNR             | ✅ | ✅ |
-| Eroded PSNR               | ✅ | ❌ (returns `nil`) |
-| HDR / float inputs        | ✅ | ❌ |
-| Difference image          | ✅ | ❌ |
-| Eroded difference image   | ✅ | ❌ |
-| Color-space mismatch check| ✅ | ❌ |
-| LPIPS (`perceptualDistance`) | CGImage / URL only | ❌ |
+| Eroded PSNR               | ✅ | ✅ |
+| HDR / float inputs        | ✅ | ✅ (float pixel formats) |
+| Difference image          | ✅ | ✅ |
+| Eroded difference image   | ✅ | ✅ |
+| Color-space mismatch check| ✅ | Pixel-format check only |
+| LPIPS (`perceptualDistance`) | CGImage / URL only | ✅ |
 
-The `MTLTexture` overload is an opt-in fast path for Metal-native callers.
-All other overloads go through the fully-featured CPU implementation.
+The `MTLTexture` overloads are for Metal-native callers. The squared-error map is
+computed on the GPU; erosion and the difference image are built on the CPU from it.
+Textures carry no color space, so both must share a pixel format; float formats
+compare with peak 1.0. For LPIPS, pass `isLinear:` if the default guess (linear for
+`_srgb` and float formats, sRGB-encoded otherwise) is wrong for your textures.
 
 ## Platforms
 

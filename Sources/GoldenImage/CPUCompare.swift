@@ -75,42 +75,29 @@ internal struct CPUCompare: Sendable {
         contextA.draw(lhs, in: CGRect(x: 0, y: 0, width: width, height: height))
         contextB.draw(rhs, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Maximum possible Euclidean distance in RGBA space: sqrt(4 * 255^2) ≈ 510.0
-        let maxDistance = sqrt(4.0 * 255.0 * 255.0)
-
-        // Create grayscale output (1 byte per pixel)
-        var grayscalePixels = [UInt8](repeating: 0, count: width * height)
-
+        var squaredErrors = [Double](repeating: 0, count: width * height)
         for i in 0..<(width * height) {
             let pixelIndex = i * bytesPerPixel
-
-            let rA = Double(pixelsA[pixelIndex])
-            let gA = Double(pixelsA[pixelIndex + 1])
-            let bA = Double(pixelsA[pixelIndex + 2])
-            let aA = Double(pixelsA[pixelIndex + 3])
-
-            let rB = Double(pixelsB[pixelIndex])
-            let gB = Double(pixelsB[pixelIndex + 1])
-            let bB = Double(pixelsB[pixelIndex + 2])
-            let aB = Double(pixelsB[pixelIndex + 3])
-
-            let diffR = rA - rB
-            let diffG = gA - gB
-            let diffB = bA - bB
-            let diffA = aA - aB
-
-            // Euclidean distance normalized to 0-1
-            let distance = sqrt(diffR * diffR + diffG * diffG + diffB * diffB + diffA * diffA)
-            let normalizedDiff = min(distance / maxDistance * gain, 1.0)
-
-            grayscalePixels[i] = UInt8(normalizedDiff * 255.0)
+            var sum = 0.0
+            for channel in 0..<4 {
+                let diff = Double(pixelsA[pixelIndex + channel]) - Double(pixelsB[pixelIndex + channel])
+                sum += diff * diff
+            }
+            squaredErrors[i] = sum
         }
+        return try Self.differenceImage(squaredErrors: squaredErrors, width: width, peak: 255, erosionRadius: eroded ? erosionRadius : nil, gain: gain)
+    }
 
-        if eroded {
-            // (2r+1)×(2r+1) morphological erosion: zero out any pixel that has a
-            // zero-intensity neighbor within the kernel. Border pixels are treated as
-            // having an implicit zero neighbor (conservative).
-            let r = erosionRadius
+    /// Grayscale difference image from per-pixel summed squared RGBA errors. Intensity is the
+    /// Euclidean RGBA distance divided by its maximum (`2 * peak`), times `gain`, clamped to 1.
+    /// With `erosionRadius`, any pixel with a zero neighbor inside the kernel is zeroed; border
+    /// pixels within the radius count as having one.
+    static func differenceImage(squaredErrors: [Double], width: Int, peak: Double, erosionRadius: Int?, gain: Double) throws -> CGImage {
+        let height = squaredErrors.count / width
+        let maxDistance = 2 * peak
+        var grayscalePixels = squaredErrors.map { UInt8(min(sqrt($0) / maxDistance * gain, 1.0) * 255.0) }
+
+        if let r = erosionRadius {
             let source = grayscalePixels
             for y in 0..<height {
                 for x in 0..<width {
@@ -138,29 +125,12 @@ internal struct CPUCompare: Sendable {
             }
         }
 
-        // Create grayscale CGImage
         guard let grayColorSpace = CGColorSpace(name: CGColorSpace.linearGray) else {
             throw TextureComparisonError.failedToCreateTexture
         }
-
-        let grayBitmapInfo = CGImageAlphaInfo.none.rawValue
-
-        guard let outputContext = CGContext(
-            data: &grayscalePixels,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width,
-            space: grayColorSpace,
-            bitmapInfo: grayBitmapInfo
-        ) else {
+        guard let outputContext = CGContext(data: &grayscalePixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: grayColorSpace, bitmapInfo: CGImageAlphaInfo.none.rawValue), let outputImage = outputContext.makeImage() else {
             throw TextureComparisonError.failedToCreateTexture
         }
-
-        guard let outputImage = outputContext.makeImage() else {
-            throw TextureComparisonError.failedToCreateTexture
-        }
-
         return outputImage
     }
 
@@ -283,7 +253,7 @@ internal struct CPUCompare: Sendable {
     /// Sum of error-map values that survive `(2r+1)×(2r+1)` morphological erosion
     /// (shared by SDR and HDR paths). Border pixels within `r` of the edge are
     /// treated as having an implicit zero neighbor (conservative).
-    private static func erodeErrorMap(_ errorMap: [Double], width: Int, height: Int, radius r: Int) -> Double {
+    static func erodeErrorMap(_ errorMap: [Double], width: Int, height: Int, radius r: Int) -> Double {
         var erodedSum: Double = 0.0
         for y in 0..<height {
             for x in 0..<width {

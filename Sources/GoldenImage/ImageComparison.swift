@@ -34,8 +34,7 @@ public struct ImageComparison: Sendable {
         /// zero-error neighbor inside the kernel is zeroed out. Solid regions of
         /// error survive.
         ///
-        /// `nil` when the underlying comparison path does not support it
-        /// (currently the `MTLTexture` overload).
+        /// `nil` when the underlying comparison path does not support it.
         ///
         /// **Caveat:** the erosion kernel cannot distinguish a genuine thin feature
         /// (e.g. a 1pt stroke, a hairline, an isolated pixel-art detail) from an
@@ -198,12 +197,26 @@ public extension ImageComparison {
 }
 
 public extension ImageComparison {
-    func compare(_ lhs: MTLTexture, _ rhs: MTLTexture) throws -> Result {
-        guard lhs.width == rhs.width, lhs.height == rhs.height else {
-            throw TextureComparisonError.dimensionMismatch
-        }
+    /// Compare two textures on the GPU. Both must have the same size and pixel format.
+    /// Float pixel formats are compared as HDR (peak 1.0); others with peak 255.
+    func compare(_ lhs: MTLTexture, _ rhs: MTLTexture, erosionRadius: Int? = nil) throws -> Result {
+        let detailed = try TextureCompare.shared.compare(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius)
+        return Result(psnr: detailed.psnr, erodedPSNR: detailed.erodedPSNR)
+    }
 
-        let psnr = try TextureCompare.shared.calculatePSNR(lhs, rhs)
-        return Result(psnr: psnr)
+    func differenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, gain: Double = 1.0) throws -> CGImage {
+        try TextureCompare.shared.differenceImage(lhs, rhs, erosionRadius: nil, gain: gain)
+    }
+
+    func erodedDifferenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, erosionRadius: Int? = nil, gain: Double = 1.0) throws -> CGImage {
+        try TextureCompare.shared.differenceImage(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius, gain: gain)
+    }
+
+    /// LPIPS distance between two textures. RGB is used as stored; alpha is ignored.
+    /// - Parameter isLinear: Whether the values read from the texture are linear and need
+    ///   sRGB encoding. When `nil`, `_srgb` and float formats count as linear and other
+    ///   formats as already sRGB-encoded.
+    func perceptualDistance(_ lhs: MTLTexture, _ rhs: MTLTexture, isLinear: Bool? = nil) throws -> Double {
+        try TextureCompare.shared.perceptualDistance(lhs, rhs, isLinear: isLinear)
     }
 }

@@ -85,14 +85,18 @@ internal final class LPIPS: Sendable {
         guard lhs.width == rhs.width, lhs.height == rhs.height else {
             throw TextureComparisonError.dimensionMismatch
         }
-        let width = lhs.width
-        let height = lhs.height
+        guard min(lhs.width, lhs.height) >= Self.minimumSize else {
+            throw LPIPSError.imageTooSmall(width: lhs.width, height: lhs.height)
+        }
+        return try distance(Self.planarRGB(lhs), Self.planarRGB(rhs), width: lhs.width, height: lhs.height)
+    }
+
+    // Inputs are planar sRGB-encoded RGB in [-1, 1].
+    func distance(_ lhs: [Float], _ rhs: [Float], width: Int, height: Int) throws -> Double {
         guard min(width, height) >= Self.minimumSize else {
             throw LPIPSError.imageTooSmall(width: width, height: height)
         }
-
-        var input = try Self.planarRGB(lhs)
-        input += try Self.planarRGB(rhs)
+        let input = lhs + rhs
 
         let graph = MPSGraph()
         let inputShape: [NSNumber] = [2, 3, height as NSNumber, width as NSNumber]

@@ -99,12 +99,13 @@ Add a way to generate a visualization image showing the diff between two images.
 ## 5: GPU (MTLTexture) path feature parity with CPU
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:l, area:gpu
 created: 2026-04-24T20:24:31Z
-updated: 2026-12-01T17:25:43Z
+updated: 2026-12-01T17:28:41Z
+closed: 2026-12-01T17:28:41Z
 +++
 
 The GPU comparison path (via TextureCompare, used by the MTLTexture overload of ImageComparison.compare) only implements a subset of what the CPU path provides. Clients using the default CGImage/URL/CIImage/Image overloads are unaffected (those all route to CPU), but callers passing MTLTexture directly get weaker functionality.
