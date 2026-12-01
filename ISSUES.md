@@ -99,10 +99,12 @@ Add a way to generate a visualization image showing the diff between two images.
 ## 5: GPU (MTLTexture) path feature parity with CPU
 
 +++
-status: new
+status: open
 priority: medium
 kind: enhancement
+labels: effort:l, area:gpu
 created: 2026-04-24T20:24:31Z
+updated: 2026-12-01T17:25:43Z
 +++
 
 The GPU comparison path (via TextureCompare, used by the MTLTexture overload of ImageComparison.compare) only implements a subset of what the CPU path provides. Clients using the default CGImage/URL/CIImage/Image overloads are unaffected (those all route to CPU), but callers passing MTLTexture directly get weaker functionality.
@@ -118,6 +120,8 @@ Gaps to close:
 4. **Color-space mismatch validation.** CPUCompare.compareDetailed throws colorSpaceMismatch when the two inputs disagree; the MTLTexture path only checks dimensions. MTLTextures don't carry CGColorSpace directly but we could at least check pixelFormat equivalence and document the expectation.
 
 Current test coverage asserts CPU == GPU within 1 dB for standard PSNR on SDR images, which is the only overlap. Closing any of these would let us extend that oracle check further.
+
+- `2026-12-01T17:25:44Z`: Also missing on the MTLTexture path: LPIPS (perceptualDistance, added in #11) only takes CGImage/URL.
 
 ---
 
@@ -248,5 +252,57 @@ Example from the splat-upscaler project (~/Shared/Projects/Scratch/splat-upscale
 | MetalFX spatial | 38.55 dB | 0.0317 |
 
 EASU is lower than bicubic on PSNR but clearly better on LPIPS. GoldenImage cannot show that difference.
+
+---
+
+## 12: No tests apply known, controlled changes to an image and check the scores
+
++++
+status: open
+priority: medium
+kind: task
+labels: effort:m, area:testing
+created: 2026-12-01T17:22:52Z
+updated: 2026-12-01T17:25:43Z
++++
+
+All near-miss tests compare either two separately rendered SwiftUI Canvas images or fixed fixture pairs on disk. No test takes one image, changes it in code by a known amount, and checks how PSNR, eroded PSNR, and LPIPS respond.
+
+So there is no check that the metrics react as expected to common real-world differences, or that the response grows with the size of the change.
+
+Changes not covered:
+- Flip a single pixel (and a few scattered pixels)
+- Colour shift (hue, brightness, one channel offset)
+- Draw a thin line or small shape over the image
+- 1px translation
+- Blur
+- Added noise
+- Lossy (JPEG) round-trip
+- Alpha change
+
+Expected: for each change, the tests show the direction and rough size of each metric's response (e.g. one flipped pixel barely moves eroded PSNR; blur drops PSNR a little but raises LPIPS clearly).
+
+- `2026-12-01T17:25:38Z`: Related: #13 (resized copies) is split out from this.
+
+---
+
+## 13: No tests cover comparing an image with a resized copy
+
++++
+status: open
+priority: low
+kind: task
+labels: effort:s, area:testing
+created: 2026-12-01T17:22:52Z
+updated: 2026-12-01T17:25:44Z
++++
+
+No test compares an image against a resized version of itself (downscale then upscale back to the original size, or different resampling filters).
+
+This is a common real case (upscalers, retina vs non-retina renders) and the one where PSNR and LPIPS are known to disagree (see #11). It is not known how either metric scores these pairs.
+
+Comparing images of different sizes directly throws dimensionMismatch; this issue is only about same-size resampled copies.
+
+- `2026-12-01T17:25:38Z`: Related: #12 (other controlled changes).
 
 ---
