@@ -291,12 +291,13 @@ Expected: for each change, the tests show the direction and rough size of each m
 ## 13: No tests cover comparing an image with a resized copy
 
 +++
-status: open
+status: closed
 priority: low
 kind: task
 labels: effort:s, area:testing
 created: 2026-12-01T17:22:52Z
-updated: 2026-12-01T17:25:44Z
+updated: 2026-12-01T17:31:40Z
+closed: 2026-12-01T17:31:40Z
 +++
 
 No test compares an image against a resized version of itself (downscale then upscale back to the original size, or different resampling filters).

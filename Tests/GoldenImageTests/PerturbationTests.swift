@@ -158,6 +158,21 @@ internal struct PerturbationTests {
     }
 
     @Test
+    func resizeRoundTripIsGraded() throws {
+        let series = try [0.75, 0.5, 0.25].map { try scores(base.resizeRoundTrip(scale: $0, quality: .high)) }
+        expectIncreasingDamage(series)
+    }
+
+    @Test
+    func resizeFiltersAllDifferFromOriginal() throws {
+        for quality in [CGInterpolationQuality.none, .low, .high] {
+            let result = try scores(base.resizeRoundTrip(scale: 0.5, quality: quality))
+            #expect(result.psnr < 40, "quality \(quality.rawValue): \(result)")
+            #expect(result.lpips > 0.001, "quality \(quality.rawValue): \(result)")
+        }
+    }
+
+    @Test
     func alphaFadeIsGraded() throws {
         let series = try [0.95, 0.8, 0.5].map { alpha in
             try scores { $0.scaleAlpha(by: alpha) }
@@ -240,6 +255,26 @@ internal struct Bitmap {
         let context = CIContext(options: [.workingColorSpace: Self.colorSpace])
         let rendered = try #require(context.createCGImage(output, from: input.extent, format: .RGBA8, colorSpace: Self.colorSpace))
         return try Self(rendered).image()
+    }
+
+    // Downscale by `scale`, then upscale back to the original size.
+    func resizeRoundTrip(scale: Double, quality: CGInterpolationQuality) throws -> CGImage {
+        let smallWidth = Int(Double(width) * scale)
+        let smallHeight = Int(Double(height) * scale)
+        let small = try #require(CGContext(data: nil, width: smallWidth, height: smallHeight, bitsPerComponent: 8, bytesPerRow: 0, space: Self.colorSpace, bitmapInfo: Self.bitmapInfo))
+        small.interpolationQuality = quality
+        small.draw(try image(), in: CGRect(x: 0, y: 0, width: smallWidth, height: smallHeight))
+        var result = Self(width: width, height: height)
+        let large = try #require(CGContext(data: &result.pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: Self.colorSpace, bitmapInfo: Self.bitmapInfo))
+        large.interpolationQuality = quality
+        large.draw(try #require(small.makeImage()), in: CGRect(x: 0, y: 0, width: width, height: height))
+        return try result.image()
+    }
+
+    private init(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+        pixels = [UInt8](repeating: 0, count: width * height * 4)
     }
 
     func jpegRoundTrip(quality: Double) throws -> CGImage {
