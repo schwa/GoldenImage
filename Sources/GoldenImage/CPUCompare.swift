@@ -25,7 +25,7 @@ internal struct CPUCompare: Sendable {
     /// - Throws: TextureComparisonError if images have mismatched dimensions or color spaces
     func differenceImage(_ lhs: CGImage, _ rhs: CGImage, eroded: Bool = false, gain: Double = 1.0) throws -> CGImage {
         precondition(gain > 0, "gain must be > 0")
-        try Self.validateSDR(lhs, rhs)
+        try Self.validate(lhs, rhs)
         let errors = try Self.squaredErrors(Pixels.rgba8(lhs, colorSpace: ColorSpaces.linearSRGB), Pixels.rgba8(rhs, colorSpace: ColorSpaces.linearSRGB))
         return try Self.differenceImage(squaredErrors: errors, width: lhs.width, peak: 255, erosionRadius: eroded ? erosionRadius : nil, gain: gain)
     }
@@ -134,18 +134,15 @@ internal struct CPUCompare: Sendable {
     ///
     /// Uses an HDR path (32-bit float, extended linear sRGB, peak 1.0) when either input has
     /// float components, >8bpc, or an extended-range color space. Otherwise uses 8-bit linear
-    /// sRGB with peak 255.
+    /// sRGB with peak 255. Both paths require matching dimensions and color spaces.
     func compareDetailed(_ lhs: CGImage, _ rhs: CGImage) throws -> DetailedResult {
-        guard lhs.width == rhs.width, lhs.height == rhs.height else {
-            throw TextureComparisonError.dimensionMismatch
-        }
+        try Self.validate(lhs, rhs)
         let errors: [Double]
         let peak: Double
         if Self.isHDR(lhs) || Self.isHDR(rhs) {
             errors = try Self.squaredErrors(Pixels.rgbaFloat(lhs), Pixels.rgbaFloat(rhs))
             peak = 1.0
         } else {
-            try Self.validateSDR(lhs, rhs)
             errors = try Self.squaredErrors(Pixels.rgba8(lhs, colorSpace: ColorSpaces.linearSRGB), Pixels.rgba8(rhs, colorSpace: ColorSpaces.linearSRGB))
             peak = 255.0
         }
@@ -154,7 +151,7 @@ internal struct CPUCompare: Sendable {
         return DetailedResult(psnr: Self.psnr(mse: errors.reduce(0, +) / divisor, peak: peak), erodedPSNR: Self.psnr(mse: erodedSum / divisor, peak: peak))
     }
 
-    private static func validateSDR(_ lhs: CGImage, _ rhs: CGImage) throws {
+    private static func validate(_ lhs: CGImage, _ rhs: CGImage) throws {
         guard lhs.width == rhs.width, lhs.height == rhs.height else {
             throw TextureComparisonError.dimensionMismatch
         }

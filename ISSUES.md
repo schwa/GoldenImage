@@ -340,10 +340,12 @@ Expected: each option is an independent bit.
 ## 15: HDR comparison path ignores color-space mismatch that the SDR path rejects
 
 +++
-status: new
+status: closed
 priority: low
 kind: bug
 created: 2026-12-01T17:39:16Z
+updated: 2026-12-01T17:57:57Z
+closed: 2026-12-01T17:57:57Z
 +++
 
 CPUCompare.compareDetailed sends images to one of two paths:

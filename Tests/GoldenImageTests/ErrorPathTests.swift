@@ -68,6 +68,22 @@ internal struct ErrorPathTests {
     }
 
     @Test
+    func hdrColorSpaceMismatchThrows() throws {
+        let floatInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGBitmapInfo.floatComponents.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        func floatImage(_ name: CFString) throws -> CGImage {
+            let space = try #require(CGColorSpace(name: name))
+            let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 32, bytesPerRow: 0, space: space, bitmapInfo: floatInfo))
+            return try #require(context.makeImage())
+        }
+        let lhs = try floatImage(CGColorSpace.extendedLinearSRGB)
+        let rhs = try floatImage(CGColorSpace.extendedLinearDisplayP3)
+        #expect(CPUCompare.isHDR(lhs))
+        #expect(throws: TextureComparisonError.self) {
+            try ImageComparison().compare(lhs, rhs)
+        }
+    }
+
+    @Test
     func extendedColorSpaceCountsAsHDR() throws {
         // 8-bit contexts can't use extended color spaces, so retag an 8-bit image.
         let extended = try #require(CGColorSpace(name: CGColorSpace.extendedSRGB))
