@@ -313,10 +313,12 @@ Comparing images of different sizes directly throws dimensionMismatch; this issu
 ## 14: GoldenImageComparison.Options.copyToTemp overlaps roundTripToDisk and ignoreAlpha
 
 +++
-status: new
+status: closed
 priority: medium
 kind: bug
 created: 2026-12-01T17:39:16Z
+updated: 2026-12-01T17:56:45Z
+closed: 2026-12-01T17:56:45Z
 +++
 
 In Sources/GoldenImage/GoldenImageComparison.swift the option raw values are:

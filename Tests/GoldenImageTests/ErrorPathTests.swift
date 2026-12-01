@@ -140,6 +140,16 @@ internal struct ErrorPathTests {
     // MARK: - Golden images
 
     @Test
+    func optionsAreIndependentBits() {
+        let all: [GoldenImageComparison.Options] = [.roundTripToDisk, .ignoreAlpha, .copyToTemp, .ignoreEdgeAAHalos]
+        for option in all {
+            #expect(option.rawValue.nonzeroBitCount == 1)
+        }
+        #expect(Set(all.map(\.rawValue)).count == all.count)
+        #expect(!GoldenImageComparison.Options([.roundTripToDisk, .ignoreAlpha]).contains(.copyToTemp))
+    }
+
+    @Test
     func unreadableGoldenImageThrows() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

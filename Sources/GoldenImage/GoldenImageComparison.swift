@@ -17,10 +17,10 @@ public struct GoldenImageComparison {
         public static let roundTripToDisk = Self(rawValue: 1 << 0)
 
         // If set do not do compare alpha
-        public static let ignoreAlpha = Self(rawValue: 2 << 0)
+        public static let ignoreAlpha = Self(rawValue: 1 << 1)
 
         // If set copy any images we use to temp
-        public static let copyToTemp = Self(rawValue: 3 << 0)
+        public static let copyToTemp = Self(rawValue: 1 << 3)
 
         /// If set, the match also passes when the edge-aware (eroded) PSNR meets
         /// `psnrThreshold`, even if standard PSNR does not. Useful when the
