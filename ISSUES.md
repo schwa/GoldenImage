@@ -259,12 +259,13 @@ EASU is lower than bicubic on PSNR but clearly better on LPIPS. GoldenImage cann
 ## 12: No tests apply known, controlled changes to an image and check the scores
 
 +++
-status: open
+status: closed
 priority: medium
 kind: task
 labels: effort:m, area:testing
 created: 2026-12-01T17:22:52Z
-updated: 2026-12-01T17:25:43Z
+updated: 2026-12-01T17:31:09Z
+closed: 2026-12-01T17:31:09Z
 +++
 
 All near-miss tests compare either two separately rendered SwiftUI Canvas images or fixed fixture pairs on disk. No test takes one image, changes it in code by a known amount, and checks how PSNR, eroded PSNR, and LPIPS respond.
