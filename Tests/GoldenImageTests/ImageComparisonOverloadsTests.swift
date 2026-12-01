@@ -387,7 +387,7 @@ internal struct ImageComparisonOverloadsTests {
         }
 
         #expect(throws: TextureComparisonError.self) {
-            _ = try CPUCompare().compare(imageA, imageB)
+            _ = try CPUCompare().compareDetailed(imageA, imageB)
         }
         #expect(throws: TextureComparisonError.self) {
             _ = try CPUCompare().differenceImage(imageA, imageB)
@@ -416,8 +416,12 @@ internal struct ImageComparisonOverloadsTests {
             return
         }
 
+        // alpha_blend is 16-bit and takes the HDR path, which converts color spaces, so use 8-bit images here.
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let sdrA = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let sdrB = try #require(sdrA.copy(colorSpace: otherSpace))
         #expect(throws: TextureComparisonError.self) {
-            _ = try CPUCompare().compare(imageA, imageB)
+            _ = try CPUCompare().compareDetailed(sdrA, sdrB)
         }
         #expect(throws: TextureComparisonError.self) {
             _ = try CPUCompare().differenceImage(imageA, imageB)

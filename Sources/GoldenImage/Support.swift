@@ -93,7 +93,7 @@ extension CGImage {
     func write(to url: URL, type: UTType? = nil, properties: [CFString: Any] = [:]) throws {
         let uti = type ?? UTType(filenameExtension: url.pathExtension) ?? .png
         guard let imageDestination = CGImageDestinationCreateWithURL(url as CFURL, uti.identifier as CFString, 1, nil) else {
-            fatalError("Failed to create image destination")
+            throw NSError(domain: "GoldenImage", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create image destination at \(url.path)"])
         }
         CGImageDestinationAddImage(imageDestination, self, properties as CFDictionary)
         guard CGImageDestinationFinalize(imageDestination) else {
