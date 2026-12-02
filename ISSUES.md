@@ -519,13 +519,14 @@ The two-image comparison cannot show one image over the other with a draggable s
 ## 25: ImageCompare has no difference view
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:s, area:image-compare
 depends: 21, 22
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:19:03Z
+closed: 2026-12-02T18:19:03Z
 +++
 
 The two-image comparison cannot show a difference image. Subtle differences need an adjustable gain.

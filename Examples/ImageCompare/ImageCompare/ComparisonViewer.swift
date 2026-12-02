@@ -1,10 +1,12 @@
 import CoreGraphics
+import ImageCompareSupport
 import SwiftUI
 
 struct ComparisonViewer: View {
     enum Mode: String, CaseIterable, Identifiable {
         case sideBySide = "Side by Side"
         case slider = "Slider"
+        case difference = "Difference"
 
         var id: Self { self }
     }
@@ -15,6 +17,7 @@ struct ComparisonViewer: View {
     @State private var mode = Mode.sideBySide
     @State private var zoom = ZoomState()
     @State private var split: CGFloat = 0.5
+    @State private var gainExponent = 0.0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +28,15 @@ struct ComparisonViewer: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                if mode == .difference {
+                    Slider(value: $gainExponent, in: 0...8, step: 1) {
+                        Text("Gain")
+                    }
+                    .frame(maxWidth: 200)
+                    Text("×\(Int(pow(2, gainExponent)))")
+                        .monospacedDigit()
+                        .frame(width: 44, alignment: .leading)
+                }
                 Spacer()
                 Text(zoom.scale, format: .percent.precision(.fractionLength(0)))
                     .monospacedDigit()
@@ -48,6 +60,8 @@ struct ComparisonViewer: View {
             }
         case .slider:
             SliderComparison(reference: reference, candidate: candidate, zoom: $zoom, split: $split)
+        case .difference:
+            DifferenceView(reference: reference, candidate: candidate, gain: pow(2, gainExponent), zoom: $zoom)
         }
     }
 }
@@ -86,6 +100,50 @@ private struct SliderComparison: View {
             .shadow(radius: 2)
             .allowsHitTesting(false)
         }
+    }
+}
+
+private struct DifferenceView: View {
+    var reference: CGImage
+    var candidate: CGImage
+    var gain: Double
+    @Binding var zoom: ZoomState
+
+    @State private var difference: CGImage?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Group {
+            if let difference {
+                ZoomableImage(image: difference, zoom: $zoom)
+            } else if let errorMessage {
+                ContentUnavailableView("No Difference Image", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .task(id: TaskKey(reference: ObjectIdentifier(reference), candidate: ObjectIdentifier(candidate), gain: gain)) {
+            let reference = reference
+            let candidate = candidate
+            let gain = gain
+            let result = await Task.detached { Result { try PairComparison.differenceImage(reference, candidate, gain: gain) } }.value
+            switch result {
+            case .success(let image):
+                difference = image
+                errorMessage = nil
+            case .failure(let error):
+                difference = nil
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private struct TaskKey: Equatable {
+        var reference: ObjectIdentifier
+        var candidate: ObjectIdentifier
+        var gain: Double
     }
 }
 

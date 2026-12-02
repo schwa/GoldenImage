@@ -27,6 +27,12 @@ func solidImage(width: Int = 64, height: Int = 64, gray: CGFloat, colorSpaceName
     #expect(scores.psnr > 40)
 }
 
+@Test func differenceImageMatchesInputSize() throws {
+    let difference = try PairComparison.differenceImage(solidImage(width: 40, height: 32, gray: 0.5), solidImage(width: 40, height: 32, gray: 0.7), gain: 4)
+    #expect(difference.width == 40)
+    #expect(difference.height == 32)
+}
+
 @Test func sizeMismatchThrows() throws {
     #expect(throws: ImageCompareError.self) {
         try PairComparison.scores(solidImage(width: 64, gray: 0.5), solidImage(width: 32, gray: 0.5))
