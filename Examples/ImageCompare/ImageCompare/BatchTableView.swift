@@ -1,6 +1,13 @@
 import ImageCompareSupport
 import SwiftUI
 
+enum Metric: String, CaseIterable, Identifiable {
+    case psnr = "PSNR"
+    case lpips = "LPIPS"
+
+    var id: Self { self }
+}
+
 /// One table row: a set and its scores.
 struct BatchRow: Identifiable {
     var id: Int
@@ -8,13 +15,20 @@ struct BatchRow: Identifiable {
     var cells: [BatchCell?]
     /// Carried per row because Table only redraws cells when row values change.
     var grading: Grading
+    var metric: Metric
 
     var name: String { self.set.name }
     var group: String { self.set.group ?? "" }
 
-    /// Missing scores sort after real ones.
-    subscript(psnr column: Int) -> Double {
-        cells[column]?.scores?.psnr ?? .infinity
+    /// The shown metric for a candidate column. Missing scores sort after real ones.
+    subscript(score column: Int) -> Double {
+        let scores = cells.indices.contains(column) ? cells[column]?.scores : nil
+        return switch metric {
+        case .psnr:
+            scores?.psnr ?? .infinity
+        case .lpips:
+            scores?.lpips ?? .infinity
+        }
     }
 }
 
@@ -29,6 +43,7 @@ struct BatchTableView: View {
     var model: BatchModel
     var showsSummary: Bool
     var relativeGrading: Bool
+    var metric: Metric
 
     @State private var sortOrder = [KeyPathComparator(\BatchRow.id)]
     @State private var groupFilter: String?
@@ -61,7 +76,7 @@ struct BatchTableView: View {
         let grading = grading
         return plan.sets.enumerated()
             .filter { groupFilter == nil || $0.element.group == groupFilter }
-            .map { BatchRow(id: $0.offset, set: $0.element, cells: model.cells.indices.contains($0.offset) ? model.cells[$0.offset] : [], grading: grading) }
+            .map { BatchRow(id: $0.offset, set: $0.element, cells: model.cells.indices.contains($0.offset) ? model.cells[$0.offset] : [], grading: grading, metric: metric) }
             .sorted(using: sortOrder)
     }
 
@@ -107,7 +122,7 @@ struct BatchTableView: View {
             }
             .width(thumbnailWidth + 8)
             TableColumnForEach(plan.columnNames.indices, id: \.self) { column in
-                TableColumn(plan.columnNames[column], value: \BatchRow.[psnr: column]) { row in
+                TableColumn(plan.columnNames[column], value: \BatchRow.[score: column]) { row in
                     candidateCell(row: row, column: column)
                 }
                 .width(thumbnailWidth + 8)
@@ -122,7 +137,7 @@ struct BatchTableView: View {
                 selection = PairSelection(reference: row.set.reference, candidate: url)
             } label: {
                 ThumbnailCell(image: model.thumbnails[url], width: thumbnailWidth) {
-                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil, grading: row.grading)
+                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil, grading: row.grading, metric: row.metric)
                 }
             }
             .buttonStyle(.plain)
@@ -194,14 +209,17 @@ enum Grading {
 private struct ScoreBadges: View {
     var cell: BatchCell?
     var grading: Grading
+    var metric: Metric
 
     var body: some View {
         if let scores = cell?.scores {
-            HStack(spacing: 4) {
+            switch metric {
+            case .psnr:
                 badge(Scores.formatPSNR(scores.psnr), color: psnrColor(scores.psnr))
-                    .help("PSNR")
+                    .help("PSNR (LPIPS \(Scores.formatLPIPS(scores.lpips)))")
+            case .lpips:
                 badge(Scores.formatLPIPS(scores.lpips), color: scores.lpips.map(lpipsColor) ?? .gray)
-                    .help("LPIPS")
+                    .help("LPIPS (PSNR \(Scores.formatPSNR(scores.psnr)))")
             }
         } else if let errorMessage = cell?.errorMessage {
             Label("error", systemImage: "exclamationmark.triangle")

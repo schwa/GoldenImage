@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var isTargeted = false
     @State private var showsSummary = false
     @State private var relativeGrading = false
+    @State private var metric = Metric.psnr
 
     var body: some View {
         NavigationStack {
@@ -54,7 +55,7 @@ struct ContentView: View {
         case .pair(let pair):
             PairView(model: pair)
         case .table(let batch):
-            BatchView(model: batch, showsSummary: showsSummary, relativeGrading: relativeGrading)
+            BatchView(model: batch, showsSummary: showsSummary, relativeGrading: relativeGrading, metric: metric)
         }
     }
 
@@ -64,6 +65,13 @@ struct ContentView: View {
             Button("Open…", systemImage: "folder") { isOpening = true }
         }
         if case .table(let batch) = model.content {
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Metric", selection: $metric) {
+                    ForEach(Metric.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .help("Score shown and sorted in candidate columns")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Toggle("Summary", systemImage: "chart.bar.doc.horizontal", isOn: $showsSummary)
                     .help("Show summary statistics for each column")

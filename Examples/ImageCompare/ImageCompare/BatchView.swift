@@ -6,6 +6,7 @@ struct BatchView: View {
     var model: BatchModel
     var showsSummary: Bool
     var relativeGrading: Bool
+    var metric: Metric
 
     @State private var exportDocument: CSVDocument?
     @State private var exportError: String?
@@ -33,7 +34,7 @@ struct BatchView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
             Divider()
-            BatchTableView(model: model, showsSummary: showsSummary, relativeGrading: relativeGrading)
+            BatchTableView(model: model, showsSummary: showsSummary, relativeGrading: relativeGrading, metric: metric)
                 .id([model.plan.referenceName] + model.plan.columnNames)
         }
         .fileExporter(isPresented: Binding { exportDocument != nil } set: { if !$0 { exportDocument = nil } }, document: exportDocument, contentType: .commaSeparatedText, defaultFilename: "scores.csv") { result in
