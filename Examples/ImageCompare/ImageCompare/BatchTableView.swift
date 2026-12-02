@@ -7,7 +7,8 @@ struct BatchTableView: View {
         case index
         case name
         case group
-        case candidate(Int)
+        case psnr(Int)
+        case lpips(Int)
     }
 
     struct PairSelection: Identifiable {
@@ -61,12 +62,16 @@ struct BatchTableView: View {
     private var summaries: some View {
         HStack {
             ForEach(plan.columnNames.indices, id: \.self) { column in
-                let values = rowIndices.compactMap { cells[$0][column]?.scores?.psnr }
-                HStack(spacing: 4) {
+                let scores = rowIndices.compactMap { cells[$0][column]?.scores }
+                VStack(alignment: .leading, spacing: 2) {
                     Text(plan.columnNames[column]).bold()
-                    if let summary = Summary(values) {
-                        Text("mean \(summary.mean, format: .number.precision(.fractionLength(2))) · median \(summary.median, format: .number.precision(.fractionLength(2))) · min \(summary.min, format: .number.precision(.fractionLength(2))) · max \(summary.max, format: .number.precision(.fractionLength(2))) dB")
-                    } else {
+                    if let summary = Summary(scores.map(\.psnr)) {
+                        Text("PSNR " + Self.describe(summary, fractionLength: 2) + " dB")
+                    }
+                    if let summary = Summary(scores.compactMap(\.lpips)) {
+                        Text("LPIPS " + Self.describe(summary, fractionLength: 4))
+                    }
+                    if scores.isEmpty {
                         Text("no scores").foregroundStyle(.secondary)
                     }
                 }
@@ -76,6 +81,11 @@ struct BatchTableView: View {
                 .background(.quaternary, in: .rect(cornerRadius: 6))
             }
         }
+    }
+
+    private static func describe(_ summary: Summary, fractionLength: Int) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(fractionLength))
+        return "mean \(summary.mean.formatted(format)) · median \(summary.median.formatted(format)) · min \(summary.min.formatted(format)) · max \(summary.max.formatted(format))"
     }
 
     // MARK: - Rows
@@ -90,9 +100,11 @@ struct BatchTableView: View {
                 plan.sets[lhs].name.localizedStandardCompare(plan.sets[rhs].name) == .orderedAscending
             case .group:
                 (plan.sets[lhs].group ?? "").localizedStandardCompare(plan.sets[rhs].group ?? "") == .orderedAscending
-            case .candidate(let column):
-                // Unscored rows sort last in ascending order.
+            // Unscored rows sort last in ascending order.
+            case .psnr(let column):
                 (cells[lhs][column]?.scores?.psnr ?? .infinity) < (cells[rhs][column]?.scores?.psnr ?? .infinity)
+            case .lpips(let column):
+                (cells[lhs][column]?.scores?.lpips ?? .infinity) < (cells[rhs][column]?.scores?.lpips ?? .infinity)
             }
         }
         return ascending ? sorted : sorted.reversed()
@@ -107,7 +119,15 @@ struct BatchTableView: View {
             }
             Text("\(plan.referenceName) (reference)").frame(width: thumbnailWidth, alignment: .leading)
             ForEach(plan.columnNames.indices, id: \.self) { column in
-                headerButton("\(plan.columnNames[column]) — PSNR", key: .candidate(column)).frame(width: thumbnailWidth, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan.columnNames[column])
+                    HStack(spacing: 8) {
+                        headerButton("PSNR", key: .psnr(column))
+                        headerButton("LPIPS", key: .lpips(column))
+                    }
+                    .font(.subheadline)
+                }
+                .frame(width: thumbnailWidth, alignment: .leading)
             }
         }
         .font(.headline)
@@ -180,12 +200,11 @@ private struct ScoreBadge: View {
 
     var body: some View {
         if let scores = cell?.scores {
-            Text(Scores.formatPSNR(scores.psnr))
-                .monospacedDigit()
-                .padding(.horizontal, 6)
-                .background(color(scores.psnr), in: .rect(cornerRadius: 4))
-                .foregroundStyle(.white)
-                .help("LPIPS \(Scores.formatLPIPS(scores.lpips))")
+            HStack(spacing: 4) {
+                badge(Scores.formatPSNR(scores.psnr), color: psnrColor(scores.psnr))
+                // Order matches the PSNR / LPIPS header buttons; the prefix would not fit the cell width.
+                badge(Scores.formatLPIPS(scores.lpips), color: scores.lpips.map(lpipsColor) ?? .gray)
+            }
         } else if let errorMessage = cell?.errorMessage {
             Label("error", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.red)
@@ -195,7 +214,27 @@ private struct ScoreBadge: View {
         }
     }
 
-    private func color(_ psnr: Double) -> Color {
+    private func badge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .monospacedDigit()
+            .padding(.horizontal, 6)
+            .background(color, in: .rect(cornerRadius: 4))
+            .foregroundStyle(.white)
+    }
+
+    /// Lower is better. Rough bands: below 0.05 is hard to see, above 0.15 is obvious.
+    private func lpipsColor(_ lpips: Double) -> Color {
+        switch lpips {
+        case ..<0.05:
+            .green
+        case 0.05..<0.15:
+            .orange
+        default:
+            .red
+        }
+    }
+
+    private func psnrColor(_ psnr: Double) -> Color {
         switch psnr {
         case 40...:
             .green
