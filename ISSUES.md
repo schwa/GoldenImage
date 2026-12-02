@@ -452,12 +452,13 @@ copyToTemp is a public option that does nothing. Missing and mismatched goldens 
 ## 21: ImageCompare example app does not use the GoldenImage package
 
 +++
-status: open
+status: closed
 priority: medium
 kind: task
 labels: effort:xs, area:image-compare
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:16:20Z
+closed: 2026-12-02T18:16:20Z
 +++
 
 Examples/ImageCompare is a fresh template app. It does not link the GoldenImage package, so it cannot compute PSNR or LPIPS.

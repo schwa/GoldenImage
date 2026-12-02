@@ -1,0 +1,24 @@
+{
+  "originHash" : "dbf5808f8a8a9591880ec5d137243f2ccc50a25748b1796f40d1338e2c89d381",
+  "pins" : [
+    {
+      "identity" : "metalcompilerplugin",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/schwa/MetalCompilerPlugin",
+      "state" : {
+        "revision" : "59c1aaf1dfa3183988decd9b9e49686f5d1c36c1",
+        "version" : "0.4.2"
+      }
+    },
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    }
+  ],
+  "version" : 3
+}
