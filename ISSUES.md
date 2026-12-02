@@ -784,14 +784,18 @@ PairComparison converts both images to 8-bit sRGB CGImages and calls the CGImage
 ## 40: Changing the difference gain recomputes the whole difference image
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:s, area:image-compare
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:38:28Z
+closed: 2026-12-02T20:38:28Z
 +++
 
 In ImageCompare's difference view, every gain or style change runs PairComparison.differenceImage again over all pixels. Gain is a per-pixel scale that could be applied at display time.
+
+- `2026-12-02T20:38:28Z`: Textures now upload once per pair (PairComparison.PreparedPair); gain/style changes only rerun the GPU difference (~1-2 ms at 2 MP). Gain is not applied at display time: the 8-bit difference image at gain 1 rounds small differences to 0, so display-time gain would hide them.
 
 ---
 

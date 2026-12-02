@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Metal
 
 public enum ImageCompareError: Error, LocalizedError {
     case unreadableImage(URL)
@@ -66,17 +67,31 @@ public enum PairComparison {
         case color = "Color"
     }
 
-    /// Runs on the GPU.
+    /// Runs on the GPU. To redraw with other gains, use `PreparedPair` so the textures upload once.
     public static func differenceImage(_ lhs: CGImage, _ rhs: CGImage, gain: Double, style: DifferenceStyle = .gray) throws -> CGImage {
-        try checkSizes(lhs, rhs)
-        let comparison = ImageComparison()
-        let lhsTexture = try comparison.texture(from: lhs)
-        let rhsTexture = try comparison.texture(from: rhs)
-        return switch style {
-        case .gray:
-            try comparison.differenceImage(lhsTexture, rhsTexture, gain: gain)
-        case .color:
-            try comparison.colorDifferenceImage(lhsTexture, rhsTexture, gain: gain, isLinear: true)
+        try PreparedPair(lhs, rhs).differenceImage(gain: gain, style: style)
+    }
+
+    /// Two images uploaded to the GPU once, for repeated difference images.
+    public struct PreparedPair: @unchecked Sendable {
+        // MTLTextures are only read after creation.
+        private let lhs: MTLTexture
+        private let rhs: MTLTexture
+
+        public init(_ lhs: CGImage, _ rhs: CGImage) throws {
+            try PairComparison.checkSizes(lhs, rhs)
+            let comparison = ImageComparison()
+            self.lhs = try comparison.texture(from: lhs)
+            self.rhs = try comparison.texture(from: rhs)
+        }
+
+        public func differenceImage(gain: Double, style: DifferenceStyle) throws -> CGImage {
+            switch style {
+            case .gray:
+                try ImageComparison().differenceImage(lhs, rhs, gain: gain)
+            case .color:
+                try ImageComparison().colorDifferenceImage(lhs, rhs, gain: gain, isLinear: true)
+            }
         }
     }
 }

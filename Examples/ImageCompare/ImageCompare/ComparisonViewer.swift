@@ -192,6 +192,10 @@ private struct DifferenceView: View {
 
     @State private var difference: CGImage?
     @State private var errorMessage: String?
+    /// Uploaded once per image pair; gain and style changes reuse it.
+    @State private var prepared: PairComparison.PreparedPair?
+    /// Bumped whenever `prepared` changes, so the render task reruns for a new pair.
+    @State private var preparedVersion = 0
 
     var body: some View {
         Group {
@@ -205,12 +209,27 @@ private struct DifferenceView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
-        .task(id: TaskKey(reference: ObjectIdentifier(reference), candidate: ObjectIdentifier(candidate), gain: gain, style: style)) {
+        .task(id: PairKey(reference: ObjectIdentifier(reference), candidate: ObjectIdentifier(candidate))) {
             let reference = reference
             let candidate = candidate
+            switch await Task.detached(operation: { Result { try PairComparison.PreparedPair(reference, candidate) } }).value {
+            case .success(let pair):
+                prepared = pair
+                preparedVersion += 1
+            case .failure(let error):
+                prepared = nil
+                preparedVersion += 1
+                difference = nil
+                errorMessage = error.localizedDescription
+            }
+        }
+        .task(id: RenderKey(gain: gain, style: style, preparedVersion: preparedVersion)) {
+            guard let prepared else {
+                return
+            }
             let gain = gain
             let style = style
-            let result = await Task.detached { Result { try PairComparison.differenceImage(reference, candidate, gain: gain, style: style) } }.value
+            let result = await Task.detached { Result { try prepared.differenceImage(gain: gain, style: style) } }.value
             switch result {
             case .success(let image):
                 difference = image
@@ -222,11 +241,15 @@ private struct DifferenceView: View {
         }
     }
 
-    private struct TaskKey: Equatable {
+    private struct PairKey: Equatable {
         var reference: ObjectIdentifier
         var candidate: ObjectIdentifier
+    }
+
+    private struct RenderKey: Equatable {
         var gain: Double
         var style: PairComparison.DifferenceStyle
+        var preparedVersion: Int
     }
 }
 
