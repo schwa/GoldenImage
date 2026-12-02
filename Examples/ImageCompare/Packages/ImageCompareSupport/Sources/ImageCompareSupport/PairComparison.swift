@@ -58,8 +58,22 @@ public enum PairComparison {
         return Scores(psnr: psnr, lpips: lpips)
     }
 
-    public static func differenceImage(_ lhs: CGImage, _ rhs: CGImage, gain: Double) throws -> CGImage {
-        try ImageComparison().differenceImage(sRGB(lhs), sRGB(rhs), gain: gain)
+    public enum DifferenceStyle: String, CaseIterable, Sendable {
+        /// One intensity per pixel: the RGBA distance.
+        case gray = "Gray"
+        /// Per-channel `|A - B|`, so the hue shows which channels differ.
+        case color = "Color"
+    }
+
+    public static func differenceImage(_ lhs: CGImage, _ rhs: CGImage, gain: Double, style: DifferenceStyle = .gray) throws -> CGImage {
+        let lhs = try sRGB(lhs)
+        let rhs = try sRGB(rhs)
+        return switch style {
+        case .gray:
+            try ImageComparison().differenceImage(lhs, rhs, gain: gain)
+        case .color:
+            try ImageComparison().colorDifferenceImage(lhs, rhs, gain: gain)
+        }
     }
 
     static func sRGB(_ image: CGImage) throws -> CGImage {

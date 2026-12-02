@@ -17,6 +17,7 @@ struct ComparisonViewer: View {
     @State private var zoom = ZoomState()
     @State private var split: CGFloat = 0.5
     @State private var gainExponent = 0.0
+    @State private var differenceStyle = PairComparison.DifferenceStyle.gray
 
     var body: some View {
         VStack(spacing: 0) {
@@ -29,13 +30,7 @@ struct ComparisonViewer: View {
                 .fixedSize()
                 .disabled(!hasBoth)
                 if hasBoth, mode == .difference {
-                    Slider(value: $gainExponent, in: 0...8, step: 1) {
-                        Text("Gain")
-                    }
-                    .frame(maxWidth: 200)
-                    Text("×\(Int(pow(2, gainExponent)))")
-                        .monospacedDigit()
-                        .frame(width: 44, alignment: .leading)
+                    differenceControls
                 }
                 Spacer()
                 Text(zoom.scale, format: .percent.precision(.fractionLength(0)))
@@ -48,6 +43,24 @@ struct ComparisonViewer: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private var differenceControls: some View {
+        Picker("Style", selection: $differenceStyle) {
+            ForEach(PairComparison.DifferenceStyle.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("Gray shows how much pixels differ; Color shows which channels differ")
+        Slider(value: $gainExponent, in: 0...8, step: 1) {
+            Text("Gain")
+        }
+        .frame(maxWidth: 200)
+        Text("×\(Int(pow(2, gainExponent)))")
+            .monospacedDigit()
+            .frame(width: 44, alignment: .leading)
     }
 
     private var hasBoth: Bool {
@@ -74,7 +87,7 @@ struct ComparisonViewer: View {
         case .slider:
             SliderComparison(reference: reference, candidate: candidate, zoom: $zoom, split: $split)
         case .difference:
-            DifferenceView(reference: reference, candidate: candidate, gain: pow(2, gainExponent), zoom: $zoom)
+            DifferenceView(reference: reference, candidate: candidate, gain: pow(2, gainExponent), style: differenceStyle, zoom: $zoom)
         }
     }
 }
@@ -174,6 +187,7 @@ private struct DifferenceView: View {
     var reference: CGImage
     var candidate: CGImage
     var gain: Double
+    var style: PairComparison.DifferenceStyle
     @Binding var zoom: ZoomState
 
     @State private var difference: CGImage?
@@ -191,11 +205,12 @@ private struct DifferenceView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
-        .task(id: TaskKey(reference: ObjectIdentifier(reference), candidate: ObjectIdentifier(candidate), gain: gain)) {
+        .task(id: TaskKey(reference: ObjectIdentifier(reference), candidate: ObjectIdentifier(candidate), gain: gain, style: style)) {
             let reference = reference
             let candidate = candidate
             let gain = gain
-            let result = await Task.detached { Result { try PairComparison.differenceImage(reference, candidate, gain: gain) } }.value
+            let style = style
+            let result = await Task.detached { Result { try PairComparison.differenceImage(reference, candidate, gain: gain, style: style) } }.value
             switch result {
             case .success(let image):
                 difference = image
@@ -211,6 +226,7 @@ private struct DifferenceView: View {
         var reference: ObjectIdentifier
         var candidate: ObjectIdentifier
         var gain: Double
+        var style: PairComparison.DifferenceStyle
     }
 }
 
