@@ -468,13 +468,14 @@ Examples/ImageCompare is a fresh template app. It does not link the GoldenImage 
 ## 22: ImageCompare cannot compare two images
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:m, area:image-compare
 depends: 21
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:17:35Z
+closed: 2026-12-02T18:17:35Z
 +++
 
 There is no way to open two images (file picker or drag and drop) and see their PSNR and LPIPS scores. This is the default mode of the app. Size mismatches and unreadable files need a visible error.
