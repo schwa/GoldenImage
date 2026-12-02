@@ -767,12 +767,14 @@ The GPU compare APIs take MTLTexture, but makeTexture(from:device:) is internal.
 ## 39: ImageCompare scores and diffs images on the CPU
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:m, area:image-compare
 depends: 38, 33, 34, 35
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:35:05Z
+closed: 2026-12-02T20:35:05Z
 +++
 
 PairComparison converts both images to 8-bit sRGB CGImages and calls the CGImage APIs, so PSNR and difference images run on the CPU for both the pair view and batch scoring.
