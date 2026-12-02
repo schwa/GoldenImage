@@ -389,3 +389,29 @@ created: 2026-12-02T17:21:02Z
 Transparent images can only be composited over black. A checkerboard background is not available. It would make alpha differences visible in comparisons and in saved/difference images.
 
 ---
+
+## 18: GoldenImageComparison ignores the copyToTemp option
+
++++
+status: new
+priority: medium
+kind: bug
+created: 2026-12-02T17:21:06Z
++++
+
+GoldenImageComparison.Options.copyToTemp is public, but compare(image:toGoldenImageNamed:) does nothing with it. Setting it has no effect.
+
+---
+
+## 19: GoldenImageComparison ignores the ignoreAlpha option
+
++++
+status: new
+priority: medium
+kind: bug
+created: 2026-12-02T17:21:06Z
++++
+
+GoldenImageComparison.Options.ignoreAlpha is public, but compare(image:toGoldenImageNamed:) does nothing with it. Alpha differences still affect PSNR when it is set.
+
+---
