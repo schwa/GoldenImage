@@ -20,9 +20,6 @@ public struct GoldenImageComparison {
         // If set, alpha is ignored: colors are unpremultiplied and compared as opaque
         public static let ignoreAlpha = Self(rawValue: 1 << 1)
 
-        // If set copy any images we use to temp
-        public static let copyToTemp = Self(rawValue: 1 << 3)
-
         /// If set, the match also passes when the edge-aware (eroded) PSNR meets
         /// `psnrThreshold`, even if standard PSNR does not. Useful when the
         /// rasterizer being tested is known to produce ±1px anti-aliasing

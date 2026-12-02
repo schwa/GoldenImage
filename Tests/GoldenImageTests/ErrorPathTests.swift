@@ -157,12 +157,11 @@ internal struct ErrorPathTests {
 
     @Test
     func optionsAreIndependentBits() {
-        let all: [GoldenImageComparison.Options] = [.roundTripToDisk, .ignoreAlpha, .copyToTemp, .ignoreEdgeAAHalos]
+        let all: [GoldenImageComparison.Options] = [.roundTripToDisk, .ignoreAlpha, .ignoreEdgeAAHalos]
         for option in all {
             #expect(option.rawValue.nonzeroBitCount == 1)
         }
         #expect(Set(all.map(\.rawValue)).count == all.count)
-        #expect(!GoldenImageComparison.Options([.roundTripToDisk, .ignoreAlpha]).contains(.copyToTemp))
     }
 
     @Test

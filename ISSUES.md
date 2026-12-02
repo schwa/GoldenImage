@@ -436,12 +436,13 @@ GoldenImageComparison.Options.ignoreAlpha is public, but compare(image:toGoldenI
 ## 20: GoldenImageComparison.Options.copyToTemp is public but has no purpose
 
 +++
-status: open
+status: closed
 priority: medium
 kind: task
 labels: effort:xs, breaking
 created: 2026-12-02T17:34:45Z
-updated: 2026-12-02T17:34:48Z
+updated: 2026-12-02T17:35:10Z
+closed: 2026-12-02T17:35:10Z
 +++
 
 copyToTemp is a public option that does nothing. Missing and mismatched goldens are already written to failureOutputDirectory, so the option has no use. Its presence suggests a feature that does not exist. Removing it is a breaking API change.
