@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -16,7 +17,7 @@ public struct GoldenImageComparison {
         // If set then we save our input image to disk first then compare via url
         public static let roundTripToDisk = Self(rawValue: 1 << 0)
 
-        // If set do not do compare alpha
+        // If set, alpha is ignored: colors are unpremultiplied and compared as opaque
         public static let ignoreAlpha = Self(rawValue: 1 << 1)
 
         // If set copy any images we use to temp
@@ -99,7 +100,7 @@ public struct GoldenImageComparison {
 
         // Normalize both images to extended linear sRGB for consistent comparison
         let normalizedInput = try normalize(image)
-        let normalizedGolden = try normalize(goldenImage)
+        var normalizedGolden = try normalize(goldenImage)
 
         // Validate dimensions match
         guard normalizedInput.width == normalizedGolden.width,
@@ -108,7 +109,7 @@ public struct GoldenImageComparison {
         }
 
         // Handle roundTripToDisk option - save normalized input and reload it
-        let comparisonImage: CGImage
+        var comparisonImage: CGImage
         if options.contains(.roundTripToDisk) {
             let tempURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("GoldenImageRoundTrip-\(UUID()).png")
@@ -121,6 +122,11 @@ public struct GoldenImageComparison {
             comparisonImage = try normalize(reloadedImage)
         } else {
             comparisonImage = normalizedInput
+        }
+
+        if options.contains(.ignoreAlpha) {
+            comparisonImage = try Self.removingAlpha(comparisonImage)
+            normalizedGolden = try Self.removingAlpha(normalizedGolden)
         }
 
         let result = try ImageComparison().compare(comparisonImage, normalizedGolden)
@@ -138,6 +144,13 @@ public struct GoldenImageComparison {
             outcome.differenceImageURL = diffURL
         }
         return outcome
+    }
+
+    /// Unpremultiplied color with alpha forced to 1, as float RGBA in extended linear sRGB.
+    private static func removingAlpha(_ image: CGImage) throws -> CGImage {
+        let opaque = CIImage(cgImage: image).unpremultiplyingAlpha().settingAlphaOne(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let context = CIContext(options: [.workingColorSpace: ColorSpaces.extendedLinearSRGB])
+        return try unwrap(context.createCGImage(opaque, from: opaque.extent, format: .RGBAf, colorSpace: ColorSpaces.extendedLinearSRGB), GoldenImageError.failedToNormalizeImage)
     }
 }
 

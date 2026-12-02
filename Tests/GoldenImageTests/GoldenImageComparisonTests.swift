@@ -194,6 +194,29 @@ internal struct GoldenImageComparisonTests {
         }
     }
 
+    private func solidRedImage(alpha: CGFloat) throws -> CGImage {
+        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: alpha)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        return try #require(context.makeImage())
+    }
+
+    @Test
+    func testGoldenImageComparison_ignoreAlpha() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("GoldenImageTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try solidRedImage(alpha: 1).write(to: directory.appendingPathComponent("opaque_red.png"))
+        let translucentRed = try solidRedImage(alpha: 0.5)
+
+        let strict = GoldenImageComparison(imageDirectory: directory, failureOutputDirectory: directory.appendingPathComponent("failures"))
+        #expect(try strict.image(image: translucentRed, matchesGoldenImageNamed: "opaque_red") == false)
+
+        let ignoringAlpha = GoldenImageComparison(imageDirectory: directory, options: .ignoreAlpha)
+        #expect(try ignoringAlpha.image(image: translucentRed, matchesGoldenImageNamed: "opaque_red") == true)
+    }
+
     @Test
     func testGoldenImageComparison_dimensionMismatchThrows() throws {
         // Input image at a different size than the golden image should throw

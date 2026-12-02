@@ -415,12 +415,13 @@ GoldenImageComparison.Options.copyToTemp is public, but compare(image:toGoldenIm
 ## 19: GoldenImageComparison ignores the ignoreAlpha option
 
 +++
-status: open
+status: closed
 priority: medium
 kind: bug
 labels: effort:s
 created: 2026-12-02T17:21:06Z
-updated: 2026-12-02T17:27:01Z
+updated: 2026-12-02T17:28:19Z
+closed: 2026-12-02T17:28:19Z
 +++
 
 GoldenImageComparison.Options.ignoreAlpha is public, but compare(image:toGoldenImageNamed:) does nothing with it. Alpha differences still affect PSNR when it is set.
