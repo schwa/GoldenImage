@@ -6,6 +6,8 @@ struct ContentView: View {
     @State private var model = AppModel()
     @State private var isOpening = false
     @State private var isTargeted = false
+    @AppStorage("showsSummary")
+    private var showsSummary = false
 
     var body: some View {
         NavigationStack {
@@ -62,6 +64,10 @@ struct ContentView: View {
             Button("Open…", systemImage: "folder") { isOpening = true }
         }
         if case .table(let batch) = model.content {
+            ToolbarItem(placement: .primaryAction) {
+                Toggle("Summary", systemImage: "chart.bar.doc.horizontal", isOn: $showsSummary)
+                    .help("Show summary statistics for each column")
+            }
             ToolbarItem(placement: .primaryAction) {
                 StructureMenu(model: batch)
             }

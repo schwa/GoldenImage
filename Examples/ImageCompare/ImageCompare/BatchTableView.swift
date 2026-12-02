@@ -29,6 +29,8 @@ struct BatchTableView: View {
     @State private var sortOrder = [KeyPathComparator(\BatchRow.id)]
     @State private var groupFilter: String?
     @State private var selection: PairSelection?
+    @AppStorage("showsSummary")
+    private var showsSummary = false
 
     private let thumbnailWidth: CGFloat = 160
 
@@ -48,6 +50,13 @@ struct BatchTableView: View {
     var body: some View {
         let rows = rows
         VStack(alignment: .leading, spacing: 0) {
+            if showsSummary {
+                ScrollView(.horizontal) {
+                    SummaryView(plan: plan, rows: rows)
+                        .padding(8)
+                }
+                Divider()
+            }
             if !groups.isEmpty {
                 Picker("Group", selection: $groupFilter) {
                     Text("All").tag(String?.none)
@@ -74,7 +83,8 @@ struct BatchTableView: View {
                 .defaultVisibility(groups.isEmpty ? .hidden : .automatic)
             TableColumn("\(plan.referenceName) (reference)") { row in
                 ThumbnailCell(image: model.thumbnails[row.set.reference], width: thumbnailWidth) {
-                    EmptyView()
+                    // Keeps the thumbnail aligned with candidate thumbnails, which have score badges below.
+                    Text(verbatim: " ").hidden()
                 }
             }
             .width(thumbnailWidth + 8)
@@ -103,6 +113,41 @@ struct BatchTableView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: thumbnailWidth)
         }
+    }
+}
+
+/// Per-candidate PSNR and LPIPS statistics over the visible rows.
+private struct SummaryView: View {
+    var plan: BatchPlan
+    var rows: [BatchRow]
+
+    var body: some View {
+        HStack(alignment: .top) {
+            ForEach(plan.columnNames.indices, id: \.self) { column in
+                let scores = rows.compactMap { $0.cells.indices.contains(column) ? $0.cells[column]?.scores : nil }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan.columnNames[column]).bold()
+                    if let summary = Summary(scores.map(\.psnr)) {
+                        Text("PSNR " + Self.describe(summary, fractionLength: 2) + " dB")
+                    }
+                    if let summary = Summary(scores.compactMap(\.lpips)) {
+                        Text("LPIPS " + Self.describe(summary, fractionLength: 4))
+                    }
+                    if scores.isEmpty {
+                        Text("no scores").foregroundStyle(.secondary)
+                    }
+                }
+                .monospacedDigit()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.quaternary, in: .rect(cornerRadius: 6))
+            }
+        }
+    }
+
+    private static func describe(_ summary: Summary, fractionLength: Int) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(fractionLength))
+        return "mean \(summary.mean.formatted(format)) · median \(summary.median.formatted(format)) · min \(summary.min.formatted(format)) · max \(summary.max.formatted(format))"
     }
 }
 
