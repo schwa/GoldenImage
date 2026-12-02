@@ -634,3 +634,151 @@ closed: 2026-12-02T18:34:42Z
 The app has two tabs (Two Images, Folders) and needs explicit folder pickers. Expected (per user): one window that is entirely a drop target. Dropping 1 image opens side-by-side with an empty right pane that accepts a second image; dropping 2 images shows them side by side; dropping a folder with 2+ image subfolders (or several folders) opens the table. Structure is inferred from folder layout or file naming (for example kitchen_ref.png, kitchen_bicubic.png). The user can override the inferred structure (interpretation, reference column, included columns).
 
 ---
+
+## 32: No benchmark for comparison throughput
+
++++
+status: open
+priority: medium
+kind: task
+labels: effort:s
+created: 2026-12-02T20:22:08Z
++++
+
+There is no repeatable measurement of how long PSNR, difference images, and LPIPS take for a typical image pair (for example 2 MP) on the CPU and GPU paths. Without it, moving work to the GPU cannot be shown to help.
+
+---
+
+## 33: GPU PSNR reads every per-pixel error back to the CPU
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:m
+depends: 32
+created: 2026-12-02T20:22:08Z
++++
+
+TextureCompare.squaredErrors writes one float per pixel to a shared buffer, then copies it into a [Double] on the CPU. The sum (PSNR) and the morphological erosion (erodedPSNR) then run on the CPU in CPUCompare. Only the squared-difference step runs on the GPU.
+
+---
+
+## 34: GPU difference image is assembled on the CPU
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:s
+depends: 32
+created: 2026-12-02T20:22:08Z
++++
+
+ImageComparison.differenceImage(MTLTexture, MTLTexture) gets per-pixel errors from the GPU, then builds the grayscale image (and the optional erosion) on the CPU with CPUCompare.differenceImage. The result is a CGImage built from a CPU array.
+
+---
+
+## 35: No GPU path for the color difference image
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:s
+depends: 32
+created: 2026-12-02T20:22:08Z
++++
+
+colorDifferenceImage (per-channel |A - B| * gain) exists only for CGImage and runs per pixel on the CPU in CPUCompare. There is no MTLTexture overload.
+
+---
+
+## 36: LPIPS texture input round-trips through CPU memory
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:m
+depends: 32
+created: 2026-12-02T20:22:08Z
++++
+
+perceptualDistance(MTLTexture, MTLTexture) runs makeLPIPSInput on the GPU, copies the result into [Float] arrays, concatenates them on the CPU, then copies them into Data for MPSGraphTensorData. The CGImage overload builds the planar input entirely on the CPU (LPIPS.planarRGB).
+
+---
+
+## 37: LPIPS builds and compiles a new MPSGraph for every comparison
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:s
+depends: 32
+created: 2026-12-02T20:22:08Z
++++
+
+LPIPS.distance creates an MPSGraph, adds the placeholder, builds the whole network, and runs it on each call. Nothing is cached between calls, even when image sizes repeat, so every comparison pays graph construction and compilation cost.
+
+---
+
+## 38: No public way to make comparison textures from CGImage
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:s
+created: 2026-12-02T20:22:08Z
++++
+
+The GPU compare APIs take MTLTexture, but makeTexture(from:device:) is internal. Clients that start from image files or CGImages (such as the ImageCompare example) cannot use the GPU path without writing their own conversion, which must match the premultiplied linear-sRGB layout the CPU path uses.
+
+---
+
+## 39: ImageCompare scores and diffs images on the CPU
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:m, area:image-compare
+depends: 38, 33, 34, 35
+created: 2026-12-02T20:22:08Z
++++
+
+PairComparison converts both images to 8-bit sRGB CGImages and calls the CGImage APIs, so PSNR and difference images run on the CPU for both the pair view and batch scoring.
+
+---
+
+## 40: Changing the difference gain recomputes the whole difference image
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:s, area:image-compare
+created: 2026-12-02T20:22:08Z
++++
+
+In ImageCompare's difference view, every gain or style change runs PairComparison.differenceImage again over all pixels. Gain is a per-pixel scale that could be applied at display time.
+
+---
+
+## 41: Image comparison work runs mostly on the CPU
+
++++
+status: open
+priority: medium
+kind: enhancement
+labels: effort:l, has-subtasks
+depends: 32, 33, 34, 35, 36, 37, 38, 39, 40
+created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:22:08Z
++++
+
+PSNR, erosion, difference images, and LPIPS input preparation all do per-pixel work on the CPU, even on the texture paths. The ImageCompare app uses only the CGImage (CPU) APIs. Goal: move as much of this as possible to the GPU, measured by a benchmark.
+
+---
