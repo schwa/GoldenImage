@@ -616,3 +616,19 @@ closed: 2026-12-02T18:27:37Z
 Examples/ImageCompare is a macOS and iOS app built on GoldenImage for comparing images. By default it compares two images: it shows PSNR and LPIPS, with side-by-side, slider, and difference views. It also compares many folders of images at once, shows the results in a sortable thumbnail table, and exports CSV. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).
 
 ---
+
+## 31: ImageCompare needs manual mode and folder setup instead of inferring structure from drops
+
++++
+status: closed
+priority: medium
+kind: enhancement
+labels: effort:l, area:image-compare
+created: 2026-12-02T18:31:13Z
+updated: 2026-12-02T18:34:42Z
+closed: 2026-12-02T18:34:42Z
++++
+
+The app has two tabs (Two Images, Folders) and needs explicit folder pickers. Expected (per user): one window that is entirely a drop target. Dropping 1 image opens side-by-side with an empty right pane that accepts a second image; dropping 2 images shows them side by side; dropping a folder with 2+ image subfolders (or several folders) opens the table. Structure is inferred from folder layout or file naming (for example kitchen_ref.png, kitchen_bicubic.png). The user can override the inferred structure (interpretation, reference column, included columns).
+
+---

@@ -35,7 +35,7 @@ private actor Collector {
 
         let plan = try BatchPlan(referenceFolder: reference, candidateFolders: [candidateA, candidateB])
         #expect(plan.columnNames == ["a", "b"])
-        #expect(plan.sets.map(\.id) == ["indoor/two.png", "one.png"])
+        #expect(plan.sets.map(\.id) == ["indoor/two", "one"])
         #expect(plan.sets.map(\.group) == ["indoor", nil])
         #expect(plan.sets.map(\.name) == ["two", "one"])
         #expect(plan.sets[0].candidates[1] == nil)

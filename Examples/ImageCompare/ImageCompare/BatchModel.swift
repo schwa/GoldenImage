@@ -4,62 +4,77 @@ import Observation
 
 @Observable
 final class BatchModel {
-    private(set) var referenceFolder: URL?
-    private(set) var candidateFolders: [URL] = []
-    private(set) var plan: BatchPlan?
+    let interpretations: [Interpretation]
+    private(set) var interpretation: Interpretation
+    /// Index into `interpretation.columns`.
+    private(set) var referenceIndex: Int
+    private(set) var hiddenColumns: Set<String> = []
+
+    private(set) var plan: BatchPlan
     /// `cells[setIndex][candidateIndex]`; `nil` until scored.
     private(set) var cells: [[BatchCell?]] = []
     private(set) var completed = 0
     private(set) var total = 0
-    var errorMessage: String?
 
     private var runTask: Task<Void, Never>?
-    private var accessedFolders: Set<URL> = []
+    /// Results from an earlier run are dropped when this has moved on.
+    private var generation = 0
 
     var isRunning: Bool {
         runTask != nil
     }
 
-    func setReferenceFolder(_ url: URL) {
-        access(url)
-        referenceFolder = url
-        reset()
+    init(interpretations: [Interpretation]) {
+        precondition(!interpretations.isEmpty)
+        self.interpretations = interpretations
+        interpretation = interpretations[0]
+        referenceIndex = interpretations[0].referenceIndex
+        plan = Self.plan(interpretations[0], referenceIndex: interpretations[0].referenceIndex, hidden: [])
     }
 
-    func addCandidateFolders(_ urls: [URL]) {
-        urls.forEach(access)
-        candidateFolders.append(contentsOf: urls.filter { !candidateFolders.contains($0) })
-        reset()
+    func select(_ interpretation: Interpretation) {
+        self.interpretation = interpretation
+        referenceIndex = interpretation.referenceIndex
+        hiddenColumns = []
+        rebuild()
     }
 
-    func removeCandidateFolder(_ url: URL) {
-        candidateFolders.removeAll { $0 == url }
-        reset()
+    func setReference(_ index: Int) {
+        referenceIndex = index
+        hiddenColumns.remove(interpretation.columns[index].name)
+        rebuild()
+    }
+
+    func toggleColumn(_ name: String) {
+        if hiddenColumns.contains(name) {
+            hiddenColumns.remove(name)
+        } else {
+            hiddenColumns.insert(name)
+        }
+        rebuild()
     }
 
     func run() {
-        guard let referenceFolder, !candidateFolders.isEmpty else {
-            return
-        }
         cancel()
-        do {
-            let plan = try BatchPlan(referenceFolder: referenceFolder, candidateFolders: candidateFolders)
-            self.plan = plan
-            cells = plan.sets.map { Array(repeating: nil, count: $0.candidates.count) }
-            completed = 0
-            total = plan.sets.reduce(0) { $0 + $1.candidates.compactMap(\.self).count }
-            errorMessage = plan.sets.isEmpty ? "No images found in \(referenceFolder.lastPathComponent)." : nil
-            runTask = Task {
-                await BatchRunner.run(plan.sets) { setIndex, candidateIndex, cell in
-                    await MainActor.run {
-                        self.cells[setIndex][candidateIndex] = cell
-                        self.completed += 1
+        generation += 1
+        let generation = generation
+        let plan = plan
+        cells = plan.sets.map { Array(repeating: nil, count: $0.candidates.count) }
+        completed = 0
+        total = plan.sets.reduce(0) { $0 + $1.candidates.compactMap(\.self).count }
+        runTask = Task {
+            await BatchRunner.run(plan.sets) { setIndex, candidateIndex, cell in
+                await MainActor.run {
+                    guard self.generation == generation else {
+                        return
                     }
+                    self.cells[setIndex][candidateIndex] = cell
+                    self.completed += 1
                 }
+            }
+            if self.generation == generation {
                 runTask = nil
             }
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 
@@ -68,17 +83,16 @@ final class BatchModel {
         runTask = nil
     }
 
-    private func reset() {
-        cancel()
-        plan = nil
-        cells = []
-        completed = 0
-        total = 0
+    private func rebuild() {
+        plan = Self.plan(interpretation, referenceIndex: referenceIndex, hidden: hiddenColumns)
+        run()
     }
 
-    private func access(_ url: URL) {
-        if !accessedFolders.contains(url), url.startAccessingSecurityScopedResource() {
-            accessedFolders.insert(url)
-        }
+    private static func plan(_ interpretation: Interpretation, referenceIndex: Int, hidden: Set<String>) -> BatchPlan {
+        let reference = interpretation.columns[referenceIndex]
+        let candidates = interpretation.columns.enumerated()
+            .filter { $0.offset != referenceIndex && !hidden.contains($0.element.name) }
+            .map(\.element)
+        return BatchPlan(reference: reference, candidates: candidates)
     }
 }

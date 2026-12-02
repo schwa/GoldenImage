@@ -11,8 +11,7 @@ struct ComparisonViewer: View {
         var id: Self { self }
     }
 
-    var reference: CGImage
-    var candidate: CGImage
+    var model: PairModel
 
     @State private var mode = Mode.sideBySide
     @State private var zoom = ZoomState()
@@ -28,7 +27,8 @@ struct ComparisonViewer: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                if mode == .difference {
+                .disabled(!hasBoth)
+                if hasBoth, mode == .difference {
                     Slider(value: $gainExponent, in: 0...8, step: 1) {
                         Text("Gain")
                     }
@@ -50,14 +50,27 @@ struct ComparisonViewer: View {
         }
     }
 
+    private var hasBoth: Bool {
+        model.reference != nil && model.candidate != nil
+    }
+
     @ViewBuilder
     private var content: some View {
+        if let reference = model.reference?.image, let candidate = model.candidate?.image, mode != .sideBySide {
+            comparison(reference: reference, candidate: candidate)
+        } else {
+            HStack(spacing: 1) {
+                DropPane(title: "Reference", image: model.reference, zoom: $zoom) { model.load($0, into: .reference) }
+                DropPane(title: "Candidate", image: model.candidate, zoom: $zoom) { model.load($0, into: .candidate) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func comparison(reference: CGImage, candidate: CGImage) -> some View {
         switch mode {
         case .sideBySide:
-            HStack(spacing: 1) {
-                ZoomableImage(image: reference, zoom: $zoom)
-                ZoomableImage(image: candidate, zoom: $zoom)
-            }
+            EmptyView()
         case .slider:
             SliderComparison(reference: reference, candidate: candidate, zoom: $zoom, split: $split)
         case .difference:
@@ -100,6 +113,60 @@ private struct SliderComparison: View {
             .shadow(radius: 2)
             .allowsHitTesting(false)
         }
+    }
+}
+
+extension EnvironmentValues {
+    /// Opens dropped URLs as a new layout in the window.
+    @Entry var openDroppedURLs: (([URL]) -> Void)?
+}
+
+/// One side of the side-by-side view. Dropping an image here replaces it.
+private struct DropPane: View {
+    var title: String
+    var image: PairModel.LoadedImage?
+    @Binding var zoom: ZoomState
+    var onDrop: (URL) -> Void
+
+    @Environment(\.openDroppedURLs)
+    private var openDroppedURLs
+
+    @State private var isTargeted = false
+
+    var body: some View {
+        Group {
+            if let image {
+                ZoomableImage(image: image.image, zoom: $zoom)
+                    .overlay(alignment: .bottomLeading) {
+                        Text("\(title): \(image.url.lastPathComponent)")
+                            .font(.caption)
+                            .padding(4)
+                            .background(.thinMaterial, in: .rect(cornerRadius: 4))
+                            .padding(6)
+                    }
+            } else {
+                ContentUnavailableView("Drop \(title)", systemImage: "photo.badge.plus", description: Text("Drop an image here to compare."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .overlay {
+            if isTargeted {
+                Rectangle().strokeBorder(.tint, lineWidth: 3)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first else {
+                return false
+            }
+            // Several items or a folder mean a new layout, so let the window handle them.
+            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            if let openDroppedURLs, urls.count > 1 || isFolder {
+                openDroppedURLs(urls)
+            } else {
+                onDrop(url)
+            }
+            return true
+        } isTargeted: { isTargeted = $0 }
     }
 }
 

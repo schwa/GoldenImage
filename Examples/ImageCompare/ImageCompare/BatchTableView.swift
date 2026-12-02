@@ -105,7 +105,7 @@ struct BatchTableView: View {
             if !groups.isEmpty {
                 headerButton("Group", key: .group).frame(width: 120, alignment: .leading)
             }
-            Text("\(plan.referenceFolder.lastPathComponent) (reference)").frame(width: thumbnailWidth, alignment: .leading)
+            Text("\(plan.referenceName) (reference)").frame(width: thumbnailWidth, alignment: .leading)
             ForEach(plan.columnNames.indices, id: \.self) { column in
                 headerButton("\(plan.columnNames[column]) — PSNR", key: .candidate(column)).frame(width: thumbnailWidth, alignment: .leading)
             }
@@ -238,18 +238,31 @@ private struct PairSheet: View {
     var reference: URL
     var candidate: URL
 
+    @State private var model: PairModel?
+
     @Environment(\.dismiss)
     private var dismiss
 
     var body: some View {
         NavigationStack {
-            PairView(model: PairModel(reference: reference, candidate: candidate))
-                .navigationTitle(candidate.lastPathComponent)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
+            Group {
+                if let model {
+                    PairView(model: model)
+                } else {
+                    ProgressView()
                 }
+            }
+            .onAppear {
+                if model == nil {
+                    model = PairModel(reference: reference, candidate: candidate)
+                }
+            }
+            .navigationTitle(candidate.lastPathComponent)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
         #if os(macOS)
         .frame(minWidth: 900, minHeight: 650)

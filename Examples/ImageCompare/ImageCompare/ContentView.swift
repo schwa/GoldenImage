@@ -1,33 +1,74 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
+/// One window. Drop images or folders anywhere; the app works out how to show them.
 struct ContentView: View {
-    enum Mode: String, CaseIterable, Identifiable {
-        case pair = "Two Images"
-        case batch = "Folders"
-
-        var id: Self { self }
-    }
-
-    @State private var mode = Mode.pair
+    @State private var model = AppModel()
+    @State private var isOpening = false
+    @State private var isTargeted = false
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch mode {
-                case .pair:
-                    PairView()
-                case .batch:
-                    BatchView()
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Mode", selection: $mode) {
-                        ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    if isTargeted {
+                        Rectangle().strokeBorder(.tint, lineWidth: 4).ignoresSafeArea()
                     }
-                    .pickerStyle(.segmented)
                 }
+                .overlay(alignment: .bottom) {
+                    if let errorMessage = model.errorMessage {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle")
+                            .padding(8)
+                            .background(.regularMaterial, in: .capsule)
+                            .padding()
+                    }
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    model.open(urls)
+                    return !urls.isEmpty
+                } isTargeted: { isTargeted = $0 }
+                .toolbar { toolbar }
+                .environment(\.openDroppedURLs) { model.open($0) }
+        }
+        .fileImporter(isPresented: $isOpening, allowedContentTypes: [.image, .folder], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result {
+                model.open(urls)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch model.content {
+        case .empty:
+            ContentUnavailableView {
+                Label("Drop Images or Folders", systemImage: "square.and.arrow.down.on.square")
+            } description: {
+                Text("One or two images open side by side. A folder of subfolders, several folders, or files named like kitchen_ref.png and kitchen_fast.png open as a table.")
+            } actions: {
+                Button("Open…") { isOpening = true }
+            }
+        case .pair(let pair):
+            PairView(model: pair)
+        case .table(let batch):
+            BatchView(model: batch)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Button("Open…", systemImage: "folder") { isOpening = true }
+        }
+        if case .table(let batch) = model.content {
+            ToolbarItem(placement: .primaryAction) {
+                StructureMenu(model: batch)
+            }
+        }
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Clear", systemImage: "xmark") { model.clear() }
+                .disabled({ if case .empty = model.content { true } else { false } }())
         }
     }
 }

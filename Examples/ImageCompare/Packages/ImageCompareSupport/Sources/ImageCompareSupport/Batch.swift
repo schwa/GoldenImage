@@ -3,16 +3,33 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// One reference image and the matching file from each candidate folder.
+/// One reference image and the matching file from each candidate column.
 public struct BatchSet: Identifiable, Hashable, Sendable {
-    /// Path relative to the reference folder, for example `house/kitchen.png`.
+    /// Match key, for example `house/kitchen`.
     public var id: String
     public var name: String
-    /// Subfolder of the reference folder, or `nil` for top-level files.
+    /// Folder part of the key, or `nil` for top-level files.
     public var group: String?
     public var reference: URL
-    /// One entry per candidate folder. `nil` when the folder has no matching file.
+    /// One entry per candidate column. `nil` when the column has no matching file.
     public var candidates: [URL?]
+}
+
+/// A named set of images keyed by match key (relative path without extension, or the shared part of a file name).
+public struct BatchColumn: Hashable, Sendable {
+    public var name: String
+    public var files: [String: URL]
+
+    public init(name: String, files: [String: URL]) {
+        self.name = name
+        self.files = files
+    }
+
+    /// Every image under `folder`, keyed by relative path without extension.
+    public init(folder: URL) throws {
+        name = folder.lastPathComponent
+        files = Dictionary(try BatchPlan.imageFiles(in: folder).map { (($0.relativePath as NSString).deletingPathExtension, $0.url) }) { first, _ in first }
+    }
 }
 
 public struct BatchCell: Hashable, Sendable {
@@ -26,40 +43,32 @@ public struct BatchCell: Hashable, Sendable {
 }
 
 public struct BatchPlan: Sendable {
-    public var referenceFolder: URL
-    public var candidateFolders: [URL]
+    public var referenceName: String
+    /// Candidate column names, in column order.
+    public var columnNames: [String]
     public var sets: [BatchSet]
 
-    public var columnNames: [String] {
-        candidateFolders.map(\.lastPathComponent)
-    }
-
-    /// Finds every image under `referenceFolder` (recursively) and matches candidates by relative path.
-    public init(referenceFolder: URL, candidateFolders: [URL]) throws {
-        self.referenceFolder = referenceFolder
-        self.candidateFolders = candidateFolders
-        let candidateFiles = try candidateFolders.map { Dictionary(uniqueKeysWithValues: try Self.imageFiles(in: $0).map { ($0.relativePath, $0.url) }) }
-        sets = try Self.imageFiles(in: referenceFolder).map { file in
-            let components = file.relativePath.split(separator: "/")
-            let group = components.count > 1 ? components.dropLast().joined(separator: "/") : nil
+    /// One set per file in the reference column. Candidates are matched by key.
+    public init(reference: BatchColumn, candidates: [BatchColumn]) {
+        referenceName = reference.name
+        columnNames = candidates.map(\.name)
+        sets = reference.files.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.compactMap { key in
+            guard let url = reference.files[key] else {
+                return nil
+            }
+            let components = key.split(separator: "/")
             return BatchSet(
-                id: file.relativePath,
-                name: (String(components.last ?? "") as NSString).deletingPathExtension,
-                group: group,
-                reference: file.url,
-                candidates: candidateFiles.map { $0[file.relativePath] }
+                id: key,
+                name: String(components.last ?? ""),
+                group: components.count > 1 ? components.dropLast().joined(separator: "/") : nil,
+                reference: url,
+                candidates: candidates.map { $0.files[key] }
             )
         }
     }
 
-    private init(referenceFolder: URL, candidateFolders: [URL], sets: [BatchSet]) {
-        self.referenceFolder = referenceFolder
-        self.candidateFolders = candidateFolders
-        self.sets = sets
-    }
-
-    static func empty(referenceFolder: URL, candidateFolders: [URL]) -> Self {
-        Self(referenceFolder: referenceFolder, candidateFolders: candidateFolders, sets: [])
+    public init(referenceFolder: URL, candidateFolders: [URL]) throws {
+        self.init(reference: try BatchColumn(folder: referenceFolder), candidates: try candidateFolders.map(BatchColumn.init(folder:)))
     }
 
     static func imageFiles(in folder: URL) throws -> [(relativePath: String, url: URL)] {

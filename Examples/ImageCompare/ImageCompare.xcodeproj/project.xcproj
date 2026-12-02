@@ -21,12 +21,12 @@
         {
           "target": "ImageCompare",
           "exclusions": [
-            "Project-Debug.xcconfig",
-            "Project-Release.xcconfig",
-            "Project-Shared.xcconfig",
             "ImageCompare-Debug.xcconfig",
             "ImageCompare-Release.xcconfig",
             "ImageCompare-Shared.xcconfig",
+            "Project-Debug.xcconfig",
+            "Project-Release.xcconfig",
+            "Project-Shared.xcconfig",
           ],
         },
       ],
@@ -50,7 +50,7 @@
       "kind": "group",
       "name": "Products",
       "children": [
-        { "path": "<PRODUCTS>/.app", "id": "451594472F64A8DC005F944D", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/ImageCompare.app", "id": "451594472F64A8DC005F944D", "type": "wrapper.application", "index": false },
       ],
     },
   ],
@@ -58,7 +58,7 @@
     {
       "name": "ImageCompare",
       "id": "451594462F64A8DC005F944D",
-      "product": "Products/.app",
+      "product": "Products/ImageCompare.app",
       "product-type": "application",
       "specialized-configurations": [
         { "name": "Debug", "file": { "anchor": "Configuration", "relative-path": "ImageCompare-Debug.xcconfig" } },

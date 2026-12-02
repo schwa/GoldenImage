@@ -21,11 +21,13 @@ final class PairModel {
     var isComparing = false
     var errorMessage: String?
 
-    convenience init(reference: URL, candidate: URL) {
+    convenience init(reference: URL, candidate: URL?) {
         self.init()
         do {
             self.reference = LoadedImage(url: reference, image: try PairComparison.loadImage(at: reference))
-            self.candidate = LoadedImage(url: candidate, image: try PairComparison.loadImage(at: candidate))
+            if let candidate {
+                self.candidate = LoadedImage(url: candidate, image: try PairComparison.loadImage(at: candidate))
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
