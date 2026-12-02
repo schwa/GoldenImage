@@ -770,13 +770,14 @@ In ImageCompare's difference view, every gain or style change runs PairCompariso
 ## 41: Image comparison work runs mostly on the CPU
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:l, has-subtasks
 depends: 32, 33, 34, 35, 36, 37, 38, 39, 40
 created: 2026-12-02T20:22:08Z
-updated: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:22:38Z
+closed: 2026-12-02T20:22:38Z
 +++
 
 PSNR, erosion, difference images, and LPIPS input preparation all do per-pixel work on the CPU, even on the texture paths. The ImageCompare app uses only the CGImage (CPU) APIs. Goal: move as much of this as possible to the GPU, measured by a benchmark.
