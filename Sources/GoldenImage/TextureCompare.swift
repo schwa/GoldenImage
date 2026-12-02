@@ -30,6 +30,7 @@ internal final class TextureCompare: Sendable {
     let sumPipelineState: MTLComputePipelineState
     let grayDifferencePipelineState: MTLComputePipelineState
     let erodeGrayPipelineState: MTLComputePipelineState
+    let colorDifferencePipelineState: MTLComputePipelineState
     let lpipsInputPipelineState: MTLComputePipelineState
 
     /// Threads per threadgroup for `sumFloats`; must be a power of two.
@@ -48,6 +49,7 @@ internal final class TextureCompare: Sendable {
         sumPipelineState = try makePipeline("sumFloats")
         grayDifferencePipelineState = try makePipeline("grayDifference")
         erodeGrayPipelineState = try makePipeline("erodeGray")
+        colorDifferencePipelineState = try makePipeline("colorDifference")
         lpipsInputPipelineState = try makePipeline("makeLPIPSInput")
     }
 
@@ -205,6 +207,31 @@ internal final class TextureCompare: Sendable {
         return try Pixels.grayImage(pixels, width: width, height: height)
     }
 
+    /// Per-channel `|A - B| * gain` in sRGB, built on the GPU; only the finished image is read back.
+    func colorDifferenceImage(_ textureA: MTLTexture, _ textureB: MTLTexture, gain: Double, isLinear: Bool?) throws -> CGImage {
+        precondition(gain > 0, "gain must be > 0")
+        try validate(textureA, textureB)
+        let width = textureA.width
+        let height = textureA.height
+        let output = try unwrap(device.makeBuffer(length: width * height * 4, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer)
+        var gain = Float(gain)
+        var encodeSRGB: UInt32 = (isLinear ?? Self.isLinear(textureA.pixelFormat)) ? 1 : 0
+        try dispatch(colorDifferencePipelineState, width: width, height: height) { encoder in
+            encoder.setTexture(textureA, index: 0)
+            encoder.setTexture(textureB, index: 1)
+            encoder.setBuffer(output, offset: 0, index: 0)
+            encoder.setBytes(&gain, length: MemoryLayout<Float>.size, index: 1)
+            encoder.setBytes(&encodeSRGB, length: MemoryLayout<UInt32>.size, index: 2)
+        }
+        let pixels = Array(UnsafeBufferPointer(start: output.contents().assumingMemoryBound(to: UInt8.self), count: width * height * 4))
+        return try Pixels.rgbImage(pixels, width: width, height: height)
+    }
+
+    /// `_srgb` formats decode to linear on read, and float formats are taken as linear.
+    static func isLinear(_ pixelFormat: MTLPixelFormat) -> Bool {
+        isSRGB(pixelFormat) || isFloat(pixelFormat)
+    }
+
     /// Planar RGB in [-1, 1], sRGB-encoded, for LPIPS.
     func lpipsInput(_ texture: MTLTexture, isLinear: Bool) throws -> [Float] {
         let width = texture.width
@@ -222,8 +249,7 @@ internal final class TextureCompare: Sendable {
 
     func perceptualDistance(_ textureA: MTLTexture, _ textureB: MTLTexture, isLinear: Bool?) throws -> Double {
         try validate(textureA, textureB)
-        // _srgb formats decode to linear on read, and float formats are taken as linear.
-        let linear = isLinear ?? (Self.isSRGB(textureA.pixelFormat) || Self.isFloat(textureA.pixelFormat))
+        let linear = isLinear ?? Self.isLinear(textureA.pixelFormat)
         let lhs = try lpipsInput(textureA, isLinear: linear)
         let rhs = try lpipsInput(textureB, isLinear: linear)
         return try LPIPS.shared.get().distance(lhs, rhs, width: textureA.width, height: textureA.height)

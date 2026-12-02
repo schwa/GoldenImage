@@ -694,15 +694,19 @@ ImageComparison.differenceImage(MTLTexture, MTLTexture) gets per-pixel errors fr
 ## 35: No GPU path for the color difference image
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:s
 depends: 32
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:33:11Z
+closed: 2026-12-02T20:33:11Z
 +++
 
 colorDifferenceImage (per-channel |A - B| * gain) exists only for CGImage and runs per pixel on the CPU in CPUCompare. There is no MTLTexture overload.
+
+- `2026-12-02T20:33:11Z`: Added colorDifferenceImage(MTLTexture, MTLTexture, gain:isLinear:). Release 2 MP: 1.85 ms vs CPU 15.08 ms. 8-bit linear textures (texture(from:)) lose some precision near black after sRGB re-encoding; mean RGB difference vs CPU < 0.5 levels at gain 4.
 
 ---
 

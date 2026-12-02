@@ -101,6 +101,22 @@ internal struct GPUParityTests {
     }
 
     @Test
+    func colorDifferenceMatchesCPU() throws {
+        let lhs = try image(named: "edge_aa_a")
+        let rhs = try image(named: "edge_aa_b")
+        let comparison = ImageComparison()
+        let gpu = try comparison.colorDifferenceImage(comparison.texture(from: lhs), comparison.texture(from: rhs), gain: 4, isLinear: true)
+        let cpu = try comparison.colorDifferenceImage(lhs, rhs, gain: 4)
+        // The GPU reads 8-bit linear and re-encodes to sRGB. Near black one linear step is ~13 sRGB
+        // levels, so a few dark pixels land several levels off; on average they agree closely.
+        // Alpha is skipped in both images (and stored differently), so compare RGB only.
+        let differences = try zip(bytes(of: gpu), bytes(of: cpu)).enumerated().filter { $0.offset % 4 != 3 }.map { abs(Int($0.element.0) - Int($0.element.1)) }
+        let mean = Double(differences.reduce(0, +)) / Double(differences.count)
+        #expect(mean < 0.5)
+        #expect(differences.max() ?? 0 <= 8 * 4)
+    }
+
+    @Test
     func pixelFormatMismatchThrows() throws {
         let textureA = try floatTexture(width: 8, height: 8, pixel: [0, 0, 0, 1])
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 8, height: 8, mipmapped: false)

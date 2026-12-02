@@ -176,7 +176,8 @@ public extension ImageComparison {
     ///
     /// The texture is `rgba8Unorm` holding premultiplied linear sRGB, the same values the CPU
     /// path compares, so `compare` on two of these matches `compare` on the CGImages. For
-    /// `perceptualDistance`, pass `isLinear: true`.
+    /// `perceptualDistance` and `colorDifferenceImage`, pass `isLinear: true`; 8-bit linear
+    /// storage loses some precision near black for those sRGB-based results.
     func texture(from image: CGImage) throws -> MTLTexture {
         try makeTexture(from: image, device: TextureCompare.shared.get().device)
     }
@@ -194,6 +195,14 @@ public extension ImageComparison {
 
     func erodedDifferenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, erosionRadius: Int? = nil, gain: Double = 1.0) throws -> CGImage {
         try TextureCompare.shared.get().differenceImage(lhs, rhs, erosionRadius: erosionRadius ?? self.erosionRadius, gain: gain)
+    }
+
+    /// Color difference on the GPU: per-channel `|A - B| * gain` in sRGB, clamped. Black means
+    /// identical. Alpha is ignored.
+    /// - Parameter isLinear: Whether texture values are linear and need sRGB encoding first. When
+    ///   `nil`, `_srgb` and float formats count as linear. Pass `true` for `texture(from:)` textures.
+    func colorDifferenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, gain: Double = 1.0, isLinear: Bool? = nil) throws -> CGImage {
+        try TextureCompare.shared.get().colorDifferenceImage(lhs, rhs, gain: gain, isLinear: isLinear)
     }
 
     /// LPIPS distance between two textures. RGB is used as stored; alpha is ignored.

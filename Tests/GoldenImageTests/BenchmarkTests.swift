@@ -57,6 +57,7 @@ internal struct BenchmarkTests {
             ("difference gray CPU (CGImage)", try Self.measure { _ = try comparison.differenceImage(lhs, rhs, gain: 4) }),
             ("difference gray GPU (MTLTexture)", try Self.measure { _ = try comparison.differenceImage(lhsTexture, rhsTexture, gain: 4) }),
             ("difference color CPU (CGImage)", try Self.measure { _ = try comparison.colorDifferenceImage(lhs, rhs, gain: 4) }),
+            ("difference color GPU (MTLTexture)", try Self.measure { _ = try comparison.colorDifferenceImage(lhsTexture, rhsTexture, gain: 4, isLinear: true) }),
             ("LPIPS (CGImage)", try Self.measure { _ = try comparison.perceptualDistance(lhs, rhs) }),
             ("LPIPS (MTLTexture)", try Self.measure { _ = try comparison.perceptualDistance(lhsTexture, rhsTexture) })
         ]

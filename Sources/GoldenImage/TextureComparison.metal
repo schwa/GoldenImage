@@ -119,6 +119,32 @@ kernel void erodeGray(
     output[index] = value;
 }
 
+/// Per-channel |A - B| * gain in sRGB, rounded to 8 bits; alpha is ignored and written opaque.
+/// When `encodeSRGB` is set, linear values are sRGB-encoded first. Matches
+/// CPUCompare.colorDifferenceImage.
+kernel void colorDifference(
+    texture2d<float, access::read> textureA [[texture(0)]],
+    texture2d<float, access::read> textureB [[texture(1)]],
+    device uchar4 *output [[buffer(0)]],
+    constant float &gain [[buffer(1)]],
+    constant uint &encodeSRGB [[buffer(2)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    uint width = textureA.get_width();
+    if (gid.x >= width || gid.y >= textureA.get_height()) {
+        return;
+    }
+    float3 a = saturate(textureA.read(gid).rgb);
+    float3 b = saturate(textureB.read(gid).rgb);
+    if (encodeSRGB != 0) {
+        a = select(1.055 * pow(a, 1.0 / 2.4) - 0.055, 12.92 * a, a <= 0.0031308);
+        b = select(1.055 * pow(b, 1.0 / 2.4) - 0.055, 12.92 * b, b <= 0.0031308);
+    }
+    // Quantize each side to 8 bits first, as the CPU path compares 8-bit sRGB pixels.
+    float3 difference = abs(round(a * 255.0) - round(b * 255.0)) * gain;
+    output[gid.y * width + gid.x] = uchar4(uchar3(round(min(difference, 255.0))), 255);
+}
+
 /// Writes planar RGB in [-1, 1] for LPIPS. When `encodeSRGB` is set, linear values
 /// are sRGB-encoded first. Alpha is ignored; RGB is used as stored.
 kernel void makeLPIPSInput(
