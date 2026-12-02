@@ -268,7 +268,8 @@ internal final class TextureCompare: Sendable {
         return try perceptualDistance(sRGBTexture(lhs), sRGBTexture(rhs), isLinear: false)
     }
 
-    private func sRGBTexture(_ image: CGImage) throws -> MTLTexture {
+    /// `rgba8Unorm` holding premultiplied 8-bit sRGB-encoded values (composited over black).
+    func sRGBTexture(_ image: CGImage) throws -> MTLTexture {
         let pixels = try Pixels.rgba8(image, colorSpace: ColorSpaces.sRGB)
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: image.width, height: image.height, mipmapped: false)
         descriptor.usage = [.shaderRead]

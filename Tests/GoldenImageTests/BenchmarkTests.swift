@@ -49,6 +49,8 @@ internal struct BenchmarkTests {
         let lhsTexture = try makeTexture(from: lhs, device: device)
         let rhsTexture = try makeTexture(from: rhs, device: device)
         let comparison = ImageComparison()
+        let lhsSRGB = try comparison.texture(from: lhs, encoding: .sRGB)
+        let rhsSRGB = try comparison.texture(from: rhs, encoding: .sRGB)
 
         let results: [(String, Double)] = [
             ("make textures (CGImage -> MTLTexture, x2)", try Self.measure { _ = try makeTexture(from: lhs, device: device); _ = try makeTexture(from: rhs, device: device) }),
@@ -57,7 +59,7 @@ internal struct BenchmarkTests {
             ("difference gray CPU (CGImage)", try Self.measure { _ = try comparison.differenceImage(lhs, rhs, gain: 4) }),
             ("difference gray GPU (MTLTexture)", try Self.measure { _ = try comparison.differenceImage(lhsTexture, rhsTexture, gain: 4) }),
             ("difference color CPU (CGImage)", try Self.measure { _ = try comparison.colorDifferenceImage(lhs, rhs, gain: 4) }),
-            ("difference color GPU (MTLTexture)", try Self.measure { _ = try comparison.colorDifferenceImage(lhsTexture, rhsTexture, gain: 4, isLinear: true) }),
+            ("difference color GPU (MTLTexture)", try Self.measure { _ = try comparison.colorDifferenceImage(lhsSRGB, rhsSRGB, gain: 4) }),
             ("LPIPS (CGImage)", try Self.measure { _ = try comparison.perceptualDistance(lhs, rhs) }),
             ("LPIPS (MTLTexture)", try Self.measure { _ = try comparison.perceptualDistance(lhsTexture, rhsTexture) })
         ]

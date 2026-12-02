@@ -201,7 +201,6 @@ private struct DifferenceView: View {
         Group {
             if let difference {
                 ZoomableImage(image: difference, zoom: $zoom)
-                    .colorEffect(ShaderLibrary.applyGain(.float(displayGain)))
             } else if let errorMessage {
                 ContentUnavailableView("No Difference Image", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
             } else {
@@ -224,11 +223,11 @@ private struct DifferenceView: View {
                 errorMessage = error.localizedDescription
             }
         }
-        .task(id: RenderKey(gain: computeGain, style: style, preparedVersion: preparedVersion)) {
+        .task(id: RenderKey(gain: gain, style: style, preparedVersion: preparedVersion)) {
             guard let prepared else {
                 return
             }
-            let gain = computeGain
+            let gain = gain
             let style = style
             let result = await Task.detached { Result { try prepared.differenceImage(gain: gain, style: style) } }.value
             switch result {
@@ -240,17 +239,6 @@ private struct DifferenceView: View {
                 errorMessage = error.localizedDescription
             }
         }
-    }
-
-    // At gain 1 the color difference is a whole number of 8-bit levels per channel, so scaling
-    // the image at display time matches recomputing. Gray rounds (sqrt, truncation), so it is
-    // recomputed at the requested gain instead.
-    private var computeGain: Double {
-        style == .color ? 1 : gain
-    }
-
-    private var displayGain: Double {
-        style == .color ? gain : 1
     }
 
     private struct PairKey: Equatable {

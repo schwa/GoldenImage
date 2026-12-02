@@ -171,15 +171,28 @@ public extension ImageComparison {
     }
 }
 
+/// What the 8-bit values of a comparison texture hold.
+public enum TextureEncoding: Sendable {
+    /// Linear sRGB, the values PSNR compares. Use for `compare` and `differenceImage`.
+    case linear
+    /// sRGB-encoded, like the image file. Use for `colorDifferenceImage` and `perceptualDistance`,
+    /// which work on sRGB values; with these textures their defaults are correct.
+    case sRGB
+}
+
 public extension ImageComparison {
-    /// A texture for the GPU comparison APIs, on the device they use.
+    /// A premultiplied `rgba8Unorm` texture for the GPU comparison APIs, on the device they use.
     ///
-    /// The texture is `rgba8Unorm` holding premultiplied linear sRGB, the same values the CPU
-    /// path compares, so `compare` on two of these matches `compare` on the CGImages. For
-    /// `perceptualDistance` and `colorDifferenceImage`, pass `isLinear: true`; 8-bit linear
-    /// storage loses some precision near black for those sRGB-based results.
-    func texture(from image: CGImage) throws -> MTLTexture {
-        try makeTexture(from: image, device: TextureCompare.shared.get().device)
+    /// `.linear` holds the same values the CPU path compares, so `compare` on two of these matches
+    /// `compare` on the CGImages. `.sRGB` holds the image's 8-bit sRGB values exactly.
+    func texture(from image: CGImage, encoding: TextureEncoding = .linear) throws -> MTLTexture {
+        let textureCompare = try TextureCompare.shared.get()
+        return switch encoding {
+        case .linear:
+            try makeTexture(from: image, device: textureCompare.device)
+        case .sRGB:
+            try textureCompare.sRGBTexture(image)
+        }
     }
 
     /// Compare two textures on the GPU. Both must have the same size and pixel format.
@@ -200,7 +213,8 @@ public extension ImageComparison {
     /// Color difference on the GPU: per-channel `|A - B| * gain` in sRGB, clamped. Black means
     /// identical. Alpha is ignored.
     /// - Parameter isLinear: Whether texture values are linear and need sRGB encoding first. When
-    ///   `nil`, `_srgb` and float formats count as linear. Pass `true` for `texture(from:)` textures.
+    ///   `nil`, `_srgb` and float formats count as linear. For textures from `texture(from:)`, use
+    ///   `encoding: .sRGB` and leave this `nil`.
     func colorDifferenceImage(_ lhs: MTLTexture, _ rhs: MTLTexture, gain: Double = 1.0, isLinear: Bool? = nil) throws -> CGImage {
         try TextureCompare.shared.get().colorDifferenceImage(lhs, rhs, gain: gain, isLinear: isLinear)
     }

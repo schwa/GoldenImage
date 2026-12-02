@@ -75,22 +75,23 @@ public enum PairComparison {
     /// Two images uploaded to the GPU once, for repeated difference images.
     public struct PreparedPair: @unchecked Sendable {
         // MTLTextures are only read after creation.
-        private let lhs: MTLTexture
-        private let rhs: MTLTexture
+        private let linear: (MTLTexture, MTLTexture)
+        /// Color differences work on the files' 8-bit sRGB values, like a browser's difference blend.
+        private let sRGB: (MTLTexture, MTLTexture)
 
         public init(_ lhs: CGImage, _ rhs: CGImage) throws {
             try PairComparison.checkSizes(lhs, rhs)
             let comparison = ImageComparison()
-            self.lhs = try comparison.texture(from: lhs)
-            self.rhs = try comparison.texture(from: rhs)
+            linear = (try comparison.texture(from: lhs), try comparison.texture(from: rhs))
+            sRGB = (try comparison.texture(from: lhs, encoding: .sRGB), try comparison.texture(from: rhs, encoding: .sRGB))
         }
 
         public func differenceImage(gain: Double, style: DifferenceStyle) throws -> CGImage {
             switch style {
             case .gray:
-                try ImageComparison().differenceImage(lhs, rhs, gain: gain)
+                try ImageComparison().differenceImage(linear.0, linear.1, gain: gain)
             case .color:
-                try ImageComparison().colorDifferenceImage(lhs, rhs, gain: gain, isLinear: true)
+                try ImageComparison().colorDifferenceImage(sRGB.0, sRGB.1, gain: gain)
             }
         }
     }
