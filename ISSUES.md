@@ -536,13 +536,14 @@ The two-image comparison cannot show a difference image. Subtle differences need
 ## 26: ImageCompare cannot compare folders of images
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:m, area:image-compare
 depends: 21
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:20:33Z
+closed: 2026-12-02T18:20:33Z
 +++
 
 There is no batch mode. The user cannot pick a reference folder plus any number of candidate folders, matched by file name, and score every candidate against its reference (PSNR and LPIPS). Large batches need progress and must not block the UI. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).
