@@ -34,6 +34,8 @@ public struct GoldenImageComparison {
     /// What transparent pixels are composited over before comparing.
     public enum Background {
         case color(CGColor)
+        /// Squares alternate starting with `light` at the bottom-left corner.
+        case checkerboard(squareSize: Int = 8, light: CGColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1), dark: CGColor = CGColor(srgbRed: 0.8, green: 0.8, blue: 0.8, alpha: 1))
     }
 
     public var imageDirectory: URL
@@ -169,6 +171,16 @@ public struct GoldenImageComparison {
         case .color(let color):
             context.setFillColor(color)
             context.fill(bounds)
+        case let .checkerboard(squareSize, light, dark):
+            precondition(squareSize > 0, "squareSize must be > 0")
+            context.setFillColor(light)
+            context.fill(bounds)
+            context.setFillColor(dark)
+            for y in stride(from: 0, to: image.height, by: squareSize) {
+                for x in stride(from: 0, to: image.width, by: squareSize) where !(x / squareSize + y / squareSize).isMultiple(of: 2) {
+                    context.fill(CGRect(x: x, y: y, width: squareSize, height: squareSize))
+                }
+            }
         }
         context.draw(image, in: bounds)
         return try unwrap(context.makeImage(), GoldenImageError.failedToNormalizeImage)

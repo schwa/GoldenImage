@@ -238,6 +238,28 @@ internal struct GoldenImageComparisonTests {
     }
 
     @Test
+    func testGoldenImageComparison_checkerboardBackground() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("GoldenImageTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
+        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        for row in 0..<2 {
+            for column in 0..<2 {
+                context.setFillColor((row + column).isMultiple(of: 2) ? white : black)
+                context.fill(CGRect(x: column * 8, y: row * 8, width: 8, height: 8))
+            }
+        }
+        try context.makeImage().map { try $0.write(to: directory.appendingPathComponent("checkerboard.png")) }
+        let transparent = try #require(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+
+        let comparison = GoldenImageComparison(imageDirectory: directory, background: .checkerboard(squareSize: 8, light: white, dark: black))
+        #expect(try comparison.image(image: transparent, matchesGoldenImageNamed: "checkerboard") == true)
+    }
+
+    @Test
     func testGoldenImageComparison_dimensionMismatchThrows() throws {
         // Input image at a different size than the golden image should throw
         // TextureComparisonError.dimensionMismatch.

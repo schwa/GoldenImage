@@ -383,13 +383,14 @@ Transparent images are always compared, diffed, and run through LPIPS as if comp
 ## 17: No checkerboard background option for transparent images
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:s
 depends: 16
 created: 2026-12-02T17:21:02Z
-updated: 2026-12-02T17:27:01Z
+updated: 2026-12-02T17:30:05Z
+closed: 2026-12-02T17:30:05Z
 +++
 
 Transparent images can only be composited over black. A checkerboard background is not available. It would make alpha differences visible in comparisons and in saved/difference images.
