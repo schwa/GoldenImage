@@ -6,10 +6,8 @@ struct ContentView: View {
     @State private var model = AppModel()
     @State private var isOpening = false
     @State private var isTargeted = false
-    @AppStorage("showsSummary")
-    private var showsSummary = false
-    @AppStorage("relativeGrading")
-    private var relativeGrading = false
+    @State private var showsSummary = false
+    @State private var relativeGrading = false
 
     var body: some View {
         NavigationStack {
@@ -56,7 +54,7 @@ struct ContentView: View {
         case .pair(let pair):
             PairView(model: pair)
         case .table(let batch):
-            BatchView(model: batch)
+            BatchView(model: batch, showsSummary: showsSummary, relativeGrading: relativeGrading)
         }
     }
 

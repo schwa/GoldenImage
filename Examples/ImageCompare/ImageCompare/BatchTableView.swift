@@ -25,17 +25,14 @@ struct BatchTableView: View {
     }
 
     var model: BatchModel
+    var showsSummary: Bool
+    var relativeGrading: Bool
 
     @State private var sortOrder = [KeyPathComparator(\BatchRow.id)]
     @State private var groupFilter: String?
     @State private var selection: PairSelection?
-    @AppStorage("showsSummary")
-    private var showsSummary = false
 
     private let thumbnailWidth: CGFloat = 160
-
-    @AppStorage("relativeGrading")
-    private var relativeGrading = false
 
     private var plan: BatchPlan { model.plan }
 
