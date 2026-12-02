@@ -4,6 +4,7 @@ import SwiftUI
 struct ComparisonViewer: View {
     enum Mode: String, CaseIterable, Identifiable {
         case sideBySide = "Side by Side"
+        case slider = "Slider"
 
         var id: Self { self }
     }
@@ -13,6 +14,7 @@ struct ComparisonViewer: View {
 
     @State private var mode = Mode.sideBySide
     @State private var zoom = ZoomState()
+    @State private var split: CGFloat = 0.5
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,7 +46,83 @@ struct ComparisonViewer: View {
                 ZoomableImage(image: reference, zoom: $zoom)
                 ZoomableImage(image: candidate, zoom: $zoom)
             }
+        case .slider:
+            SliderComparison(reference: reference, candidate: candidate, zoom: $zoom, split: $split)
         }
+    }
+}
+
+/// Reference on the left of the split line, candidate on the right.
+private struct SliderComparison: View {
+    var reference: CGImage
+    var candidate: CGImage
+    @Binding var zoom: ZoomState
+    @Binding var split: CGFloat
+
+    var body: some View {
+        GeometryReader { proxy in
+            let x = proxy.size.width * split
+            ZStack(alignment: .leading) {
+                ZoomableImage(image: candidate, zoom: $zoom)
+                ZoomableImage(image: reference, zoom: $zoom)
+                    .mask(alignment: .leading) {
+                        Rectangle().frame(width: x)
+                    }
+                    .allowsHitTesting(false)
+                SplitHandle(split: $split, width: proxy.size.width)
+                    .offset(x: x - 16)
+            }
+            .coordinateSpace(.named("slider"))
+        }
+        .overlay(alignment: .top) {
+            HStack {
+                Text("Reference")
+                Spacer()
+                Text("Candidate")
+            }
+            .font(.caption)
+            .padding(6)
+            .foregroundStyle(.white)
+            .shadow(radius: 2)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+private struct SplitHandle: View {
+    @Binding var split: CGFloat
+    var width: CGFloat
+
+    var body: some View {
+        Rectangle()
+            .fill(.white)
+            .frame(width: 2)
+            .shadow(radius: 2)
+            .overlay {
+                Image(systemName: "arrow.left.and.right.circle.fill")
+                    .font(.title)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.black, .white)
+                    .accessibilityHidden(true)
+            }
+            .frame(width: 32)
+            .contentShape(.rect)
+            .highPriorityGesture(DragGesture(coordinateSpace: .named("slider")).onChanged { value in
+                split = min(max(value.location.x / width, 0), 1)
+            })
+            .accessibilityElement()
+            .accessibilityLabel("Split position")
+            .accessibilityValue(Text(split, format: .percent.precision(.fractionLength(0))))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    split = min(split + 0.05, 1)
+                case .decrement:
+                    split = max(split - 0.05, 0)
+                @unknown default:
+                    break
+                }
+            }
     }
 }
 

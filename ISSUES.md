@@ -502,13 +502,14 @@ The two-image comparison cannot show the images next to each other with synchron
 ## 24: ImageCompare has no slider view
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:s, area:image-compare
 depends: 21, 22
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:18:40Z
+closed: 2026-12-02T18:18:40Z
 +++
 
 The two-image comparison cannot show one image over the other with a draggable split line.
