@@ -716,15 +716,19 @@ perceptualDistance(MTLTexture, MTLTexture) runs makeLPIPSInput on the GPU, copie
 ## 37: LPIPS builds and compiles a new MPSGraph for every comparison
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:s
 depends: 32
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:27:47Z
+closed: 2026-12-02T20:27:47Z
 +++
 
 LPIPS.distance creates an MPSGraph, adds the placeholder, builds the whole network, and runs it on each call. Nothing is cached between calls, even when image sizes repeat, so every comparison pays graph construction and compilation cost.
+
+- `2026-12-02T20:27:47Z`: Cached one graph per input size (serialized run per graph). Release 2 MP: LPIPS MTLTexture 44.84 -> 26.79 ms, CGImage 42.61 -> 29.61 ms.
 
 ---
 

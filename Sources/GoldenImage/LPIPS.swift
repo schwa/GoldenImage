@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Metal
 import MetalPerformanceShadersGraph
+import Synchronization
 
 // MPSGraph shapes are [NSNumber].
 // swiftlint:disable legacy_objc_type
@@ -43,6 +44,28 @@ internal final class LPIPS: Sendable {
     }
 
     private let weights: Weights
+
+    /// A built graph for one input size. Running it is serialized because MPSGraph is not documented as thread-safe.
+    private final class CachedGraph: @unchecked Sendable {
+        let graph: MPSGraph
+        let placeholder: MPSGraphTensor
+        let output: MPSGraphTensor
+        let lock = NSLock()
+
+        init(graph: MPSGraph, placeholder: MPSGraphTensor, output: MPSGraphTensor) {
+            self.graph = graph
+            self.placeholder = placeholder
+            self.output = output
+        }
+    }
+
+    private struct SizeKey: Hashable {
+        var width: Int
+        var height: Int
+    }
+
+    // Building and compiling the network is costly; image sizes usually repeat within a batch.
+    private let graphs = Mutex<[SizeKey: CachedGraph]>([:])
 
     private init() throws {
         device = try unwrap(_MTLCreateSystemDefaultDevice(), LPIPSError.metalUnavailable)
@@ -88,19 +111,37 @@ internal final class LPIPS: Sendable {
             throw LPIPSError.imageTooSmall(width: width, height: height)
         }
         let input = lhs + rhs
-
-        let graph = MPSGraph()
         let inputShape: [NSNumber] = [2, 3, height as NSNumber, width as NSNumber]
-        let placeholder = graph.placeholder(shape: inputShape, dataType: .float32, name: nil)
-        let output = try buildGraph(graph, input: placeholder)
+        let cached = try cachedGraph(width: width, height: height)
 
         let inputData = input.withUnsafeBufferPointer { Data(buffer: $0) }
         let feed = MPSGraphTensorData(device: MPSGraphDevice(mtlDevice: device), data: inputData, shape: inputShape, dataType: .float32)
-        let results = graph.run(feeds: [placeholder: feed], targetTensors: [output], targetOperations: nil)
-        let result = try unwrap(results[output], LPIPSError.graphFailed)
+        let results = cached.lock.withLock {
+            cached.graph.run(feeds: [cached.placeholder: feed], targetTensors: [cached.output], targetOperations: nil)
+        }
+        let result = try unwrap(results[cached.output], LPIPSError.graphFailed)
         var value: Float = 0
         result.mpsndarray().readBytes(&value, strideBytes: nil)
         return Double(value)
+    }
+
+    private func cachedGraph(width: Int, height: Int) throws -> CachedGraph {
+        let key = SizeKey(width: width, height: height)
+        if let cached = graphs.withLock({ $0[key] }) {
+            return cached
+        }
+        let graph = MPSGraph()
+        let placeholder = graph.placeholder(shape: [2, 3, height as NSNumber, width as NSNumber], dataType: .float32, name: nil)
+        let output = try buildGraph(graph, input: placeholder)
+        let cached = CachedGraph(graph: graph, placeholder: placeholder, output: output)
+        // Another thread may have built the same size meanwhile; keep the first.
+        return graphs.withLock { graphs in
+            if let existing = graphs[key] {
+                return existing
+            }
+            graphs[key] = cached
+            return cached
+        }
     }
 
     private func buildGraph(_ graph: MPSGraph, input: MPSGraphTensor) throws -> MPSGraphTensor {
