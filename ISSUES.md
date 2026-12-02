@@ -448,3 +448,162 @@ closed: 2026-12-02T17:35:10Z
 copyToTemp is a public option that does nothing. Missing and mismatched goldens are already written to failureOutputDirectory, so the option has no use. Its presence suggests a feature that does not exist. Removing it is a breaking API change.
 
 ---
+
+## 21: ImageCompare example app does not use the GoldenImage package
+
++++
+status: open
+priority: medium
+kind: task
+labels: effort:xs, area:image-compare
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+Examples/ImageCompare is a fresh template app. It does not link the GoldenImage package, so it cannot compute PSNR or LPIPS.
+
+---
+
+## 22: ImageCompare cannot compare two images
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:m, area:image-compare
+depends: 21
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+There is no way to open two images (file picker or drag and drop) and see their PSNR and LPIPS scores. This is the default mode of the app. Size mismatches and unreadable files need a visible error.
+
+---
+
+## 23: ImageCompare has no side-by-side view
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:s, area:image-compare
+depends: 21, 22
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+The two-image comparison cannot show the images next to each other with synchronized zoom and pan.
+
+---
+
+## 24: ImageCompare has no slider view
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:s, area:image-compare
+depends: 21, 22
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+The two-image comparison cannot show one image over the other with a draggable split line.
+
+---
+
+## 25: ImageCompare has no difference view
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:s, area:image-compare
+depends: 21, 22
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+The two-image comparison cannot show a difference image. Subtle differences need an adjustable gain.
+
+---
+
+## 26: ImageCompare cannot compare folders of images
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:m, area:image-compare
+depends: 21
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+There is no batch mode. The user cannot pick a reference folder plus any number of candidate folders, matched by file name, and score every candidate against its reference (PSNR and LPIPS). Large batches need progress and must not block the UI. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).
+
+---
+
+## 27: ImageCompare has no results table for batch comparisons
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:m, area:image-compare
+depends: 21, 26
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+Batch results have no table view. Expected, as in the reference screenshot: one row per set, a reference thumbnail column, one thumbnail column per candidate with a score badge, sortable columns, an optional group column with a filter, and per-candidate summary stats (mean, median, min, max). Clicking a thumbnail opens the two-image viewer for that pair. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).
+
+---
+
+## 28: ImageCompare cannot export results as CSV
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:s, area:image-compare
+depends: 21, 26
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+Batch results cannot be exported. Expected: one row per set, one PSNR and one LPIPS column per candidate.
+
+---
+
+## 29: ImageCompare is not usable on iOS
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:m, area:image-compare
+depends: 21
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:35Z
++++
+
+The app targets macOS and iOS, but nothing confirms that file and folder access, the viewer modes, and the results table work on iOS.
+
+---
+
+## 30: ImageCompare example app does not exist yet
+
++++
+status: open
+priority: medium
+kind: feature
+labels: effort:l, area:image-compare, has-subtasks
+depends: 21, 22, 23, 24, 25, 26, 27, 28, 29
+created: 2026-12-02T18:14:34Z
+updated: 2026-12-02T18:14:37Z
++++
+
+Examples/ImageCompare is a macOS and iOS app built on GoldenImage for comparing images. By default it compares two images: it shows PSNR and LPIPS, with side-by-side, slider, and difference views. It also compares many folders of images at once, shows the results in a sortable thumbnail table, and exports CSV. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).
+
+---
