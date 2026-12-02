@@ -638,14 +638,18 @@ The app has two tabs (Two Images, Folders) and needs explicit folder pickers. Ex
 ## 32: No benchmark for comparison throughput
 
 +++
-status: open
+status: closed
 priority: medium
 kind: task
 labels: effort:s
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:26:56Z
+closed: 2026-12-02T20:26:56Z
 +++
 
 There is no repeatable measurement of how long PSNR, difference images, and LPIPS take for a typical image pair (for example 2 MP) on the CPU and GPU paths. Without it, moving work to the GPU cannot be shown to help.
+
+- `2026-12-02T20:26:56Z`: Baseline (Release, 2048x1024, median of 5): textures x2 2.69 ms; PSNR CPU 34.69 / GPU 15.50 ms; gray diff CPU 21.71 / GPU 5.57 ms; color diff CPU 15.08 ms; LPIPS CGImage 42.61 / MTLTexture 44.84 ms. Debug builds are 10-100x slower on CPU paths (PSNR CPU 3650 ms).
 
 ---
 
