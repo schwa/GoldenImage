@@ -52,7 +52,7 @@ struct BatchTableView: View {
         VStack(alignment: .leading, spacing: 0) {
             if showsSummary {
                 ScrollView(.horizontal) {
-                    SummaryView(plan: plan, rows: rows)
+                    SummaryView(plan: plan, rows: rows, isComplete: !model.isRunning)
                         .padding(8)
                 }
                 Divider()
@@ -120,14 +120,18 @@ struct BatchTableView: View {
 private struct SummaryView: View {
     var plan: BatchPlan
     var rows: [BatchRow]
+    /// Statistics are hidden until scoring finishes, so the numbers do not shift while you read them.
+    var isComplete: Bool
 
     var body: some View {
         HStack(alignment: .top) {
             ForEach(plan.columnNames.indices, id: \.self) { column in
                 let scores = rows.compactMap { $0.cells.indices.contains(column) ? $0.cells[column]?.scores : nil }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(plan.columnNames[column]).bold()
-                    if scores.isEmpty {
+                    Text("Set: \(plan.columnNames[column])").bold()
+                    if !isComplete {
+                        Text("Scoring…").foregroundStyle(.secondary)
+                    } else if scores.isEmpty {
                         Text("no scores").foregroundStyle(.secondary)
                     } else {
                         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 2) {
@@ -148,12 +152,12 @@ private struct SummaryView: View {
         }
     }
 
-    /// `PSNR  44.85 … 54.97 dB  (mean 48.26, median 47.89)`
+    /// `PSNR  44.85 – 54.97 dB  (mean 48.26, median 47.89)`
     private func row(_ label: String, _ summary: Summary, fractionLength: Int, unit: String) -> some View {
         let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(fractionLength))
         return GridRow {
             Text(label).foregroundStyle(.secondary)
-            Text("\(summary.min.formatted(format)) … \(summary.max.formatted(format))\(unit)")
+            Text("\(summary.min.formatted(format)) – \(summary.max.formatted(format))\(unit)")
             Text("(mean \(summary.mean.formatted(format)), median \(summary.median.formatted(format)))")
                 .foregroundStyle(.secondary)
         }
