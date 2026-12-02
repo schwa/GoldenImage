@@ -363,3 +363,29 @@ Repro:
 Expected: both paths behave the same way (either both reject or both convert).
 
 ---
+
+## 16: No way to choose a background for transparent images
+
++++
+status: new
+priority: medium
+kind: feature
+created: 2026-12-02T17:21:02Z
++++
+
+Transparent images are always compared, diffed, and run through LPIPS as if composited over black (premultiplied alpha in Rendering.swift, CPUCompare.swift, LPIPS.swift). There is no option to force a different solid background color. Content that differs only in transparent regions, or whose color is close to black, can be hard to judge.
+
+---
+
+## 17: No checkerboard background option for transparent images
+
++++
+status: new
+priority: medium
+kind: feature
+created: 2026-12-02T17:21:02Z
++++
+
+Transparent images can only be composited over black. A checkerboard background is not available. It would make alpha differences visible in comparisons and in saved/difference images.
+
+---
