@@ -26,7 +26,12 @@ internal final class TextureCompare: Sendable {
     let device: MTLDevice
     let commandQueue: MTLCommandQueue
     let psnrPipelineState: MTLComputePipelineState
+    let erodePipelineState: MTLComputePipelineState
+    let sumPipelineState: MTLComputePipelineState
     let lpipsInputPipelineState: MTLComputePipelineState
+
+    /// Threads per threadgroup for `sumFloats`; must be a power of two.
+    static let sumGroupSize = 256
 
     private init() throws {
         let device = try unwrap(_MTLCreateSystemDefaultDevice(), TextureComparisonError.metalUnavailable)
@@ -37,6 +42,8 @@ internal final class TextureCompare: Sendable {
             try device.makeComputePipelineState(function: unwrap(library.makeFunction(name: name), TextureComparisonError.missingShader(name)))
         }
         psnrPipelineState = try makePipeline("calculateSquaredDifferences")
+        erodePipelineState = try makePipeline("erodeErrors")
+        sumPipelineState = try makePipeline("sumFloats")
         lpipsInputPipelineState = try makePipeline("makeLPIPSInput")
     }
 
@@ -73,16 +80,65 @@ internal final class TextureCompare: Sendable {
     }
 
     private func dispatch(_ pipelineState: MTLComputePipelineState, width: Int, height: Int, encode: (MTLComputeCommandEncoder) -> Void) throws {
+        try run { encoder in
+            encoder.setComputePipelineState(pipelineState)
+            encode(encoder)
+            Self.dispatch2D(encoder, pipelineState, width: width, height: height)
+        }
+    }
+
+    /// Encodes all passes into one compute encoder (serial dispatch, so passes see earlier writes) and waits.
+    private func run(_ encode: (MTLComputeCommandEncoder) throws -> Void) throws {
         let commandBuffer = try unwrap(commandQueue.makeCommandBuffer(), TextureComparisonError.failedToCreateCommandBuffer)
         let encoder = try unwrap(commandBuffer.makeComputeCommandEncoder(), TextureComparisonError.failedToCreateCommandBuffer)
-        encoder.setComputePipelineState(pipelineState)
-        encode(encoder)
-        let threadgroupWidth = Int(sqrt(Double(pipelineState.maxTotalThreadsPerThreadgroup)))
-        encoder.dispatchThreads(MTLSize(width: width, height: height, depth: 1), threadsPerThreadgroup: MTLSize(width: threadgroupWidth, height: threadgroupWidth, depth: 1))
+        try encode(encoder)
         encoder.endEncoding()
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         try commandBuffer.error.map { throw $0 }
+    }
+
+    private static func dispatch2D(_ encoder: MTLComputeCommandEncoder, _ pipelineState: MTLComputePipelineState, width: Int, height: Int) {
+        let threadgroupWidth = Int(sqrt(Double(pipelineState.maxTotalThreadsPerThreadgroup)))
+        encoder.dispatchThreads(MTLSize(width: width, height: height, depth: 1), threadsPerThreadgroup: MTLSize(width: threadgroupWidth, height: threadgroupWidth, depth: 1))
+    }
+
+    private func encodeSquaredErrors(_ encoder: MTLComputeCommandEncoder, _ textureA: MTLTexture, _ textureB: MTLTexture, into errors: MTLBuffer, peak: Double) {
+        var scale = Float(peak)
+        encoder.setComputePipelineState(psnrPipelineState)
+        encoder.setTexture(textureA, index: 0)
+        encoder.setTexture(textureB, index: 1)
+        encoder.setBuffer(errors, offset: 0, index: 0)
+        encoder.setBytes(&scale, length: MemoryLayout<Float>.size, index: 1)
+        Self.dispatch2D(encoder, psnrPipelineState, width: textureA.width, height: textureA.height)
+    }
+
+    private func encodeErosion(_ encoder: MTLComputeCommandEncoder, errors: MTLBuffer, into eroded: MTLBuffer, radius: Int, size: MTLSize) {
+        let width = size.width
+        let height = size.height
+        var radius = Int32(radius)
+        var size = SIMD2<UInt32>(UInt32(width), UInt32(height))
+        encoder.setComputePipelineState(erodePipelineState)
+        encoder.setBuffer(errors, offset: 0, index: 0)
+        encoder.setBuffer(eroded, offset: 0, index: 1)
+        encoder.setBytes(&radius, length: MemoryLayout<Int32>.size, index: 2)
+        encoder.setBytes(&size, length: MemoryLayout<SIMD2<UInt32>>.size, index: 3)
+        Self.dispatch2D(encoder, erodePipelineState, width: width, height: height)
+    }
+
+    /// Writes one partial sum per threadgroup to `partials` starting at `partialOffset` floats.
+    private func encodeSum(_ encoder: MTLComputeCommandEncoder, values: MTLBuffer, count: Int, into partials: MTLBuffer, partialOffset: Int) {
+        var count32 = UInt32(count)
+        encoder.setComputePipelineState(sumPipelineState)
+        encoder.setBuffer(values, offset: 0, index: 0)
+        encoder.setBuffer(partials, offset: partialOffset * MemoryLayout<Float>.stride, index: 1)
+        encoder.setBytes(&count32, length: MemoryLayout<UInt32>.size, index: 2)
+        encoder.setThreadgroupMemoryLength(Self.sumGroupSize * MemoryLayout<Float>.stride, index: 0)
+        encoder.dispatchThreadgroups(MTLSize(width: Self.groupCount(count), height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: Self.sumGroupSize, height: 1, depth: 1))
+    }
+
+    private static func groupCount(_ count: Int) -> Int {
+        (count + sumGroupSize - 1) / sumGroupSize
     }
 
     /// Per-pixel sum of squared RGBA differences, in units where `peak` is full scale.
@@ -105,11 +161,28 @@ internal final class TextureCompare: Sendable {
         return (errors, peak)
     }
 
+    /// Squared errors, erosion, and both sums run on the GPU; only per-threadgroup partial sums are read back.
     func compare(_ textureA: MTLTexture, _ textureB: MTLTexture, erosionRadius: Int) throws -> CPUCompare.DetailedResult {
-        let (errors, peak) = try squaredErrors(textureA, textureB)
-        let divisor = Double(errors.count * 4)
-        let erodedSum = CPUCompare.erodeErrorMap(errors, width: textureA.width, height: textureA.height, radius: erosionRadius)
-        return CPUCompare.DetailedResult(psnr: CPUCompare.psnr(mse: errors.reduce(0, +) / divisor, peak: peak), erodedPSNR: CPUCompare.psnr(mse: erodedSum / divisor, peak: peak))
+        try validate(textureA, textureB)
+        let width = textureA.width
+        let height = textureA.height
+        let count = width * height
+        let peak = Self.peak(for: textureA.pixelFormat)
+        let errors = try unwrap(device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModePrivate), TextureComparisonError.failedToCreateBuffer)
+        let eroded = try unwrap(device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModePrivate), TextureComparisonError.failedToCreateBuffer)
+        let groups = Self.groupCount(count)
+        let partials = try unwrap(device.makeBuffer(length: groups * 2 * MemoryLayout<Float>.stride, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer)
+        try run { encoder in
+            encodeSquaredErrors(encoder, textureA, textureB, into: errors, peak: peak)
+            encodeErosion(encoder, errors: errors, into: eroded, radius: erosionRadius, size: MTLSize(width: width, height: height, depth: 1))
+            encodeSum(encoder, values: errors, count: count, into: partials, partialOffset: 0)
+            encodeSum(encoder, values: eroded, count: count, into: partials, partialOffset: groups)
+        }
+        let pointer = partials.contents().assumingMemoryBound(to: Float.self)
+        let sum = (0..<groups).reduce(0.0) { $0 + Double(pointer[$1]) }
+        let erodedSum = (groups..<(groups * 2)).reduce(0.0) { $0 + Double(pointer[$1]) }
+        let divisor = Double(count * 4)
+        return CPUCompare.DetailedResult(psnr: CPUCompare.psnr(mse: sum / divisor, peak: peak), erodedPSNR: CPUCompare.psnr(mse: erodedSum / divisor, peak: peak))
     }
 
     func differenceImage(_ textureA: MTLTexture, _ textureB: MTLTexture, erosionRadius: Int?, gain: Double) throws -> CGImage {

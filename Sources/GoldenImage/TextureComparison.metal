@@ -17,6 +17,62 @@ kernel void calculateSquaredDifferences(
     squaredDifferences[gid.y * textureA.get_width() + gid.x] = dot(diff, diff);
 }
 
+/// Keeps an error only when no pixel in the (2r+1)x(2r+1) neighborhood is zero. Pixels within
+/// `radius` of the border count as having a zero neighbor. Matches CPUCompare.erodeErrorMap.
+kernel void erodeErrors(
+    device const float *errors [[buffer(0)]],
+    device float *eroded [[buffer(1)]],
+    constant int &radius [[buffer(2)]],
+    constant uint2 &size [[buffer(3)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    if (gid.x >= size.x || gid.y >= size.y) {
+        return;
+    }
+    uint index = gid.y * size.x + gid.x;
+    float value = errors[index];
+    int x = int(gid.x);
+    int y = int(gid.y);
+    if (value == 0 || x < radius || y < radius || x >= int(size.x) - radius || y >= int(size.y) - radius) {
+        eroded[index] = 0;
+        return;
+    }
+    for (int dy = -radius; dy <= radius; dy++) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            if (errors[(y + dy) * int(size.x) + (x + dx)] == 0) {
+                eroded[index] = 0;
+                return;
+            }
+        }
+    }
+    eroded[index] = value;
+}
+
+/// Sums each threadgroup's slice of `values` into `partials[group]`. Threadgroup size must be a
+/// power of two.
+kernel void sumFloats(
+    device const float *values [[buffer(0)]],
+    device float *partials [[buffer(1)]],
+    constant uint &count [[buffer(2)]],
+    threadgroup float *scratch [[threadgroup(0)]],
+    uint index [[thread_position_in_grid]],
+    uint local [[thread_position_in_threadgroup]],
+    uint group [[threadgroup_position_in_grid]],
+    uint groupSize [[threads_per_threadgroup]]
+) {
+    scratch[local] = index < count ? values[index] : 0;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint stride = groupSize / 2; stride > 0; stride >>= 1) {
+        if (local < stride) {
+            scratch[local] += scratch[local + stride];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (local == 0) {
+        partials[group] = scratch[0];
+    }
+}
+
 /// Writes planar RGB in [-1, 1] for LPIPS. When `encodeSRGB` is set, linear values
 /// are sRGB-encoded first. Alpha is ignored; RGB is used as stored.
 kernel void makeLPIPSInput(

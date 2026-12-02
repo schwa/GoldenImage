@@ -52,6 +52,14 @@ internal struct GPUParityTests {
     }
 
     @Test
+    func erodedPSNRMatchesCPUWithLargerRadius() throws {
+        let (lhs, rhs, textureA, textureB) = try texturePair()
+        let cpu = try ImageComparison().compare(lhs, rhs, erosionRadius: 2)
+        let gpu = try ImageComparison().compare(textureA, textureB, erosionRadius: 2)
+        #expect(abs(try #require(cpu.erodedPSNR) - #require(gpu.erodedPSNR)) < 0.01)
+    }
+
+    @Test
     func publicTexturesMatchCPU() throws {
         let lhs = try image(named: "edge_aa_a")
         let rhs = try image(named: "edge_aa_b")

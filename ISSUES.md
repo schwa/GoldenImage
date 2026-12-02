@@ -656,15 +656,19 @@ There is no repeatable measurement of how long PSNR, difference images, and LPIP
 ## 33: GPU PSNR reads every per-pixel error back to the CPU
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:m
 depends: 32
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:30:08Z
+closed: 2026-12-02T20:30:08Z
 +++
 
 TextureCompare.squaredErrors writes one float per pixel to a shared buffer, then copies it into a [Double] on the CPU. The sum (PSNR) and the morphological erosion (erodedPSNR) then run on the CPU in CPUCompare. Only the squared-difference step runs on the GPU.
+
+- `2026-12-02T20:30:08Z`: Squared errors, erosion, and both sums now run in one GPU command buffer; only per-threadgroup partial sums (256 px each) are read back. Release 2 MP: PSNR GPU 15.50 -> 1.20 ms.
 
 ---
 
