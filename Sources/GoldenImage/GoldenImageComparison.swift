@@ -123,9 +123,6 @@ public struct GoldenImageComparison {
             comparisonImage = normalizedInput
         }
 
-        // TODO: Handle copyToTemp option
-        // TODO: Handle ignoreAlpha option
-
         let result = try ImageComparison().compare(comparisonImage, normalizedGolden)
 
         let isMatch = result.psnr >= psnrThreshold
