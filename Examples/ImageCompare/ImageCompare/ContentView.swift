@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var isTargeted = false
     @AppStorage("showsSummary")
     private var showsSummary = false
+    @AppStorage("relativeGrading")
+    private var relativeGrading = false
 
     var body: some View {
         NavigationStack {
@@ -67,6 +69,10 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 Toggle("Summary", systemImage: "chart.bar.doc.horizontal", isOn: $showsSummary)
                     .help("Show summary statistics for each column")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Toggle("Relative Colors", systemImage: "paintpalette", isOn: $relativeGrading)
+                    .help("Color scores relative to the best and worst in this data instead of fixed thresholds")
             }
             ToolbarItem(placement: .primaryAction) {
                 StructureMenu(model: batch)

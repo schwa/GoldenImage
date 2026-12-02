@@ -34,7 +34,25 @@ struct BatchTableView: View {
 
     private let thumbnailWidth: CGFloat = 160
 
+    @AppStorage("relativeGrading")
+    private var relativeGrading = false
+
     private var plan: BatchPlan { model.plan }
+
+    private var grading: Grading {
+        guard relativeGrading else {
+            return .absolute
+        }
+        // Like the summary, wait for the final numbers so colors do not shift during a run.
+        guard !model.isRunning else {
+            return .pending
+        }
+        let scores = model.cells.joined().compactMap { $0?.scores }
+        guard let psnr = Summary(scores.map(\.psnr)), let lpips = Summary(scores.compactMap(\.lpips)) else {
+            return .pending
+        }
+        return .relative(psnr: psnr.min...psnr.max, lpips: lpips.min...lpips.max)
+    }
 
     private var groups: [String] {
         Array(Set(plan.sets.compactMap(\.group))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -104,7 +122,7 @@ struct BatchTableView: View {
                 selection = PairSelection(reference: row.set.reference, candidate: url)
             } label: {
                 ThumbnailCell(image: model.thumbnails[url], width: thumbnailWidth) {
-                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil)
+                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil, grading: grading)
                 }
             }
             .buttonStyle(.plain)
@@ -164,8 +182,18 @@ private struct SummaryView: View {
     }
 }
 
+enum Grading {
+    /// Fixed thresholds.
+    case absolute
+    /// Worst score in the data is red, best is green.
+    case relative(psnr: ClosedRange<Double>, lpips: ClosedRange<Double>)
+    /// Relative grading before scoring finishes.
+    case pending
+}
+
 private struct ScoreBadges: View {
     var cell: BatchCell?
+    var grading: Grading
 
     var body: some View {
         if let scores = cell?.scores {
@@ -192,8 +220,39 @@ private struct ScoreBadges: View {
             .foregroundStyle(.white)
     }
 
-    /// Lower is better. Rough bands: below 0.05 is hard to see, above 0.15 is obvious.
+    /// `quality` runs from 0 (worst) to 1 (best).
+    private func gradient(_ quality: Double) -> Color {
+        Color(hue: 0.33 * min(max(quality, 0), 1), saturation: 0.8, brightness: 0.75)
+    }
+
+    private func position(_ value: Double, in range: ClosedRange<Double>) -> Double {
+        range.upperBound > range.lowerBound ? (value - range.lowerBound) / (range.upperBound - range.lowerBound) : 1
+    }
+
     private func lpipsColor(_ lpips: Double) -> Color {
+        switch grading {
+        case .absolute:
+            absoluteLPIPSColor(lpips)
+        case .relative(_, let range):
+            gradient(1 - position(lpips, in: range))
+        case .pending:
+            .gray
+        }
+    }
+
+    private func psnrColor(_ psnr: Double) -> Color {
+        switch grading {
+        case .absolute:
+            absolutePSNRColor(psnr)
+        case .relative(let range, _):
+            gradient(position(psnr, in: range))
+        case .pending:
+            .gray
+        }
+    }
+
+    /// Lower is better. Rough bands: below 0.05 is hard to see, above 0.15 is obvious.
+    private func absoluteLPIPSColor(_ lpips: Double) -> Color {
         switch lpips {
         case ..<0.05:
             .green
@@ -204,7 +263,7 @@ private struct ScoreBadges: View {
         }
     }
 
-    private func psnrColor(_ psnr: Double) -> Color {
+    private func absolutePSNRColor(_ psnr: Double) -> Color {
         switch psnr {
         case 40...:
             .green
