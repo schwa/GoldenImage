@@ -570,13 +570,14 @@ Batch results have no table view. Expected, as in the reference screenshot: one 
 ## 28: ImageCompare cannot export results as CSV
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:s, area:image-compare
 depends: 21, 26
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:22:13Z
+closed: 2026-12-02T18:22:13Z
 +++
 
 Batch results cannot be exported. Expected: one row per set, one PSNR and one LPIPS column per candidate.

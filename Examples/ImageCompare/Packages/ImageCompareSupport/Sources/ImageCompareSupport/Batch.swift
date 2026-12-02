@@ -52,6 +52,16 @@ public struct BatchPlan: Sendable {
         }
     }
 
+    private init(referenceFolder: URL, candidateFolders: [URL], sets: [BatchSet]) {
+        self.referenceFolder = referenceFolder
+        self.candidateFolders = candidateFolders
+        self.sets = sets
+    }
+
+    static func empty(referenceFolder: URL, candidateFolders: [URL]) -> Self {
+        Self(referenceFolder: referenceFolder, candidateFolders: candidateFolders, sets: [])
+    }
+
     static func imageFiles(in folder: URL) throws -> [(relativePath: String, url: URL)] {
         let folder = folder.standardizedFileURL
         guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.contentTypeKey], options: [.skipsHiddenFiles]) else {

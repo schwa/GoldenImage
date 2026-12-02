@@ -6,6 +6,7 @@ struct BatchView: View {
     @State private var model = BatchModel()
     @State private var isChoosingReference = false
     @State private var isChoosingCandidates = false
+    @State private var exportDocument: CSVDocument?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +19,11 @@ struct BatchView: View {
         .fileImporter(isPresented: $isChoosingReference, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 model.setReferenceFolder(url)
+            }
+        }
+        .fileExporter(isPresented: Binding { exportDocument != nil } set: { if !$0 { exportDocument = nil } }, document: exportDocument, contentType: .commaSeparatedText, defaultFilename: "scores.csv") { result in
+            if case .failure(let error) = result {
+                model.errorMessage = error.localizedDescription
             }
         }
         .fileImporter(isPresented: $isChoosingCandidates, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
@@ -74,6 +80,12 @@ struct BatchView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.referenceFolder == nil || model.candidateFolders.isEmpty)
             }
+            Button("Export CSV…", systemImage: "square.and.arrow.up") {
+                if let plan = model.plan {
+                    exportDocument = CSVDocument(text: CSVExport.csv(plan: plan, cells: model.cells))
+                }
+            }
+            .disabled(model.plan == nil || model.isRunning)
             if let errorMessage = model.errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
             }
