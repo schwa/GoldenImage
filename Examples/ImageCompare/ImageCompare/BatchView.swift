@@ -11,7 +11,7 @@ struct BatchView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("\(model.plan.sets.count) sets · reference: \(model.plan.referenceName)")
+                Text("\(model.plan.sets.count) sets")
                     .foregroundStyle(.secondary)
                 if model.isRunning {
                     ProgressView(value: Double(model.completed), total: Double(max(model.total, 1)))

@@ -74,7 +74,7 @@ struct BatchTableView: View {
                 .defaultVisibility(groups.isEmpty ? .hidden : .automatic)
             TableColumn("\(plan.referenceName) (reference)") { row in
                 ThumbnailCell(image: model.thumbnails[row.set.reference], width: thumbnailWidth) {
-                    Text("reference").foregroundStyle(.secondary)
+                    EmptyView()
                 }
             }
             .width(thumbnailWidth + 8)
