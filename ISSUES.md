@@ -367,10 +367,12 @@ Expected: both paths behave the same way (either both reject or both convert).
 ## 16: No way to choose a background for transparent images
 
 +++
-status: new
+status: open
 priority: medium
 kind: feature
+labels: effort:m
 created: 2026-12-02T17:21:02Z
+updated: 2026-12-02T17:27:01Z
 +++
 
 Transparent images are always compared, diffed, and run through LPIPS as if composited over black (premultiplied alpha in Rendering.swift, CPUCompare.swift, LPIPS.swift). There is no option to force a different solid background color. Content that differs only in transparent regions, or whose color is close to black, can be hard to judge.
@@ -380,23 +382,30 @@ Transparent images are always compared, diffed, and run through LPIPS as if comp
 ## 17: No checkerboard background option for transparent images
 
 +++
-status: new
+status: open
 priority: medium
 kind: feature
+labels: effort:s
+depends: 16
 created: 2026-12-02T17:21:02Z
+updated: 2026-12-02T17:27:01Z
 +++
 
 Transparent images can only be composited over black. A checkerboard background is not available. It would make alpha differences visible in comparisons and in saved/difference images.
+
+- `2026-12-02T17:27:01Z`: Related to #16: both add a way to choose what transparent pixels are composited over.
 
 ---
 
 ## 18: GoldenImageComparison ignores the copyToTemp option
 
 +++
-status: new
+status: open
 priority: medium
 kind: bug
+labels: effort:s
 created: 2026-12-02T17:21:06Z
+updated: 2026-12-02T17:27:01Z
 +++
 
 GoldenImageComparison.Options.copyToTemp is public, but compare(image:toGoldenImageNamed:) does nothing with it. Setting it has no effect.
@@ -406,10 +415,12 @@ GoldenImageComparison.Options.copyToTemp is public, but compare(image:toGoldenIm
 ## 19: GoldenImageComparison ignores the ignoreAlpha option
 
 +++
-status: new
+status: open
 priority: medium
 kind: bug
+labels: effort:s
 created: 2026-12-02T17:21:06Z
+updated: 2026-12-02T17:27:01Z
 +++
 
 GoldenImageComparison.Options.ignoreAlpha is public, but compare(image:toGoldenImageNamed:) does nothing with it. Alpha differences still affect PSNR when it is set.
