@@ -16,7 +16,7 @@ struct BatchView: View {
                 if model.isRunning {
                     ProgressView(value: Double(model.completed), total: Double(max(model.total, 1)))
                         .frame(maxWidth: 200)
-                    Text("\(model.completed) of \(model.total)").monospacedDigit()
+                    Text("\(model.phase == .loadingThumbnails ? "Loading images" : "Scoring") \(model.completed) of \(model.total)").monospacedDigit()
                     Button("Cancel") { model.cancel() }
                 }
                 if let exportError {
@@ -31,7 +31,7 @@ struct BatchView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
             Divider()
-            BatchTableView(plan: model.plan, cells: model.cells)
+            BatchTableView(model: model)
                 .id([model.plan.referenceName] + model.plan.columnNames)
         }
         .fileExporter(isPresented: Binding { exportDocument != nil } set: { if !$0 { exportDocument = nil } }, document: exportDocument, contentType: .commaSeparatedText, defaultFilename: "scores.csv") { result in

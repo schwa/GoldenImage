@@ -1,189 +1,100 @@
 import ImageCompareSupport
 import SwiftUI
 
-/// One row per set: reference thumbnail, then a thumbnail with a score badge per candidate.
-struct BatchTableView: View {
-    enum SortKey: Hashable {
-        case index
-        case name
-        case group
-        case psnr(Int)
-        case lpips(Int)
-    }
+/// One table row: a set and its scores.
+struct BatchRow: Identifiable {
+    var id: Int
+    var set: BatchSet
+    var cells: [BatchCell?]
 
+    var name: String { self.set.name }
+    var group: String { self.set.group ?? "" }
+
+    /// Missing scores sort after real ones.
+    subscript(psnr column: Int) -> Double {
+        cells[column]?.scores?.psnr ?? .infinity
+    }
+}
+
+/// Reference thumbnail, then one thumbnail with scores per candidate.
+struct BatchTableView: View {
     struct PairSelection: Identifiable {
         var reference: URL
         var candidate: URL
         var id: URL { candidate }
     }
 
-    var plan: BatchPlan
-    var cells: [[BatchCell?]]
+    var model: BatchModel
 
-    @State private var sortKey = SortKey.index
-    @State private var ascending = true
+    @State private var sortOrder = [KeyPathComparator(\BatchRow.id)]
     @State private var groupFilter: String?
     @State private var selection: PairSelection?
 
     private let thumbnailWidth: CGFloat = 160
 
+    private var plan: BatchPlan { model.plan }
+
     private var groups: [String] {
         Array(Set(plan.sets.compactMap(\.group))).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    private var rows: [BatchRow] {
+        plan.sets.enumerated()
+            .filter { groupFilter == nil || $0.element.group == groupFilter }
+            .map { BatchRow(id: $0.offset, set: $0.element, cells: model.cells.indices.contains($0.offset) ? model.cells[$0.offset] : []) }
+            .sorted(using: sortOrder)
+    }
+
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            VStack(alignment: .leading, spacing: 12) {
-                summaries
-                if !groups.isEmpty {
-                    Picker("Group", selection: $groupFilter) {
-                        Text("All").tag(String?.none)
-                        ForEach(groups, id: \.self) { Text($0).tag(String?.some($0)) }
-                    }
-                    .fixedSize()
+        let rows = rows
+        VStack(alignment: .leading, spacing: 0) {
+            if !groups.isEmpty {
+                Picker("Group", selection: $groupFilter) {
+                    Text("All").tag(String?.none)
+                    ForEach(groups, id: \.self) { Text($0).tag(String?.some($0)) }
                 }
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        ForEach(rowIndices, id: \.self) { row($0) }
-                    } header: {
-                        header
-                    }
-                }
+                .fixedSize()
+                .padding(8)
             }
-            .padding()
+            table(rows)
         }
         .sheet(item: $selection) { selection in
             PairSheet(reference: selection.reference, candidate: selection.candidate)
         }
     }
 
-    // MARK: - Summaries
-
-    private var summaries: some View {
-        HStack {
-            ForEach(plan.columnNames.indices, id: \.self) { column in
-                let scores = rowIndices.compactMap { cells[$0][column]?.scores }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.columnNames[column]).bold()
-                    if let summary = Summary(scores.map(\.psnr)) {
-                        Text("PSNR " + Self.describe(summary, fractionLength: 2) + " dB")
-                    }
-                    if let summary = Summary(scores.compactMap(\.lpips)) {
-                        Text("LPIPS " + Self.describe(summary, fractionLength: 4))
-                    }
-                    if scores.isEmpty {
-                        Text("no scores").foregroundStyle(.secondary)
-                    }
-                }
-                .monospacedDigit()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.quaternary, in: .rect(cornerRadius: 6))
-            }
-        }
-    }
-
-    private static func describe(_ summary: Summary, fractionLength: Int) -> String {
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(fractionLength))
-        return "mean \(summary.mean.formatted(format)) · median \(summary.median.formatted(format)) · min \(summary.min.formatted(format)) · max \(summary.max.formatted(format))"
-    }
-
-    // MARK: - Rows
-
-    private var rowIndices: [Int] {
-        let filtered = plan.sets.indices.filter { groupFilter == nil || plan.sets[$0].group == groupFilter }
-        let sorted = filtered.sorted { lhs, rhs in
-            switch sortKey {
-            case .index:
-                lhs < rhs
-            case .name:
-                plan.sets[lhs].name.localizedStandardCompare(plan.sets[rhs].name) == .orderedAscending
-            case .group:
-                (plan.sets[lhs].group ?? "").localizedStandardCompare(plan.sets[rhs].group ?? "") == .orderedAscending
-            // Unscored rows sort last in ascending order.
-            case .psnr(let column):
-                (cells[lhs][column]?.scores?.psnr ?? .infinity) < (cells[rhs][column]?.scores?.psnr ?? .infinity)
-            case .lpips(let column):
-                (cells[lhs][column]?.scores?.lpips ?? .infinity) < (cells[rhs][column]?.scores?.lpips ?? .infinity)
-            }
-        }
-        return ascending ? sorted : sorted.reversed()
-    }
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            headerButton("#", key: .index).frame(width: 40, alignment: .leading)
-            headerButton("Set", key: .name).frame(width: 160, alignment: .leading)
-            if !groups.isEmpty {
-                headerButton("Group", key: .group).frame(width: 120, alignment: .leading)
-            }
-            Text("\(plan.referenceName) (reference)").frame(width: thumbnailWidth, alignment: .leading)
-            ForEach(plan.columnNames.indices, id: \.self) { column in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.columnNames[column])
-                    HStack(spacing: 8) {
-                        headerButton("PSNR", key: .psnr(column))
-                        headerButton("LPIPS", key: .lpips(column))
-                    }
-                    .font(.subheadline)
-                }
-                .frame(width: thumbnailWidth, alignment: .leading)
-            }
-        }
-        .font(.headline)
-        .lineLimit(1)
-        .padding(.vertical, 8)
-        .background(.background)
-    }
-
-    private func headerButton(_ title: String, key: SortKey) -> some View {
-        Button {
-            if sortKey == key {
-                ascending.toggle()
-            } else {
-                sortKey = key
-                ascending = true
-            }
-        } label: {
-            HStack(spacing: 2) {
-                Text(title)
-                if sortKey == key {
-                    Image(systemName: ascending ? "chevron.up" : "chevron.down")
-                        .accessibilityLabel(ascending ? "Ascending" : "Descending")
+    private func table(_ rows: [BatchRow]) -> some View {
+        Table(rows, sortOrder: $sortOrder) {
+            TableColumn("#", value: \.id) { Text($0.id, format: .number).monospacedDigit() }
+                .width(min: 30, ideal: 40, max: 60)
+            TableColumn("Set", value: \.name) { Text($0.name).lineLimit(3) }
+                .width(min: 80, ideal: 160)
+            TableColumn("Group", value: \.group) { Text($0.group) }
+                .width(min: 60, ideal: 120)
+                .defaultVisibility(groups.isEmpty ? .hidden : .automatic)
+            TableColumn("\(plan.referenceName) (reference)") { row in
+                ThumbnailCell(image: model.thumbnails[row.set.reference], width: thumbnailWidth) {
+                    Text("reference").foregroundStyle(.secondary)
                 }
             }
-            .foregroundStyle(sortKey == key ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func row(_ index: Int) -> some View {
-        let set = plan.sets[index]
-        return HStack(spacing: 12) {
-            Text(index, format: .number).monospacedDigit().frame(width: 40, alignment: .leading)
-            Text(set.name).frame(width: 160, alignment: .leading)
-            if !groups.isEmpty {
-                Text(set.group ?? "").frame(width: 120, alignment: .leading)
-            }
-            ThumbnailCell(url: set.reference, width: thumbnailWidth) {
-                Text("reference").foregroundStyle(.secondary)
-            }
-            ForEach(set.candidates.indices, id: \.self) { column in
-                candidateCell(url: set.candidates[column], cell: cells[index][column], reference: set.reference)
+            .width(thumbnailWidth + 8)
+            TableColumnForEach(plan.columnNames.indices, id: \.self) { column in
+                TableColumn(plan.columnNames[column], value: \BatchRow.[psnr: column]) { row in
+                    candidateCell(row: row, column: column)
+                }
+                .width(thumbnailWidth + 8)
             }
         }
-        .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     @ViewBuilder
-    private func candidateCell(url: URL?, cell: BatchCell?, reference: URL) -> some View {
-        if let url {
+    private func candidateCell(row: BatchRow, column: Int) -> some View {
+        if let url = row.set.candidates[column] {
             Button {
-                selection = PairSelection(reference: reference, candidate: url)
+                selection = PairSelection(reference: row.set.reference, candidate: url)
             } label: {
-                ThumbnailCell(url: url, width: thumbnailWidth) {
-                    ScoreBadge(cell: cell)
+                ThumbnailCell(image: model.thumbnails[url], width: thumbnailWidth) {
+                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil)
                 }
             }
             .buttonStyle(.plain)
@@ -195,15 +106,16 @@ struct BatchTableView: View {
     }
 }
 
-private struct ScoreBadge: View {
+private struct ScoreBadges: View {
     var cell: BatchCell?
 
     var body: some View {
         if let scores = cell?.scores {
             HStack(spacing: 4) {
                 badge(Scores.formatPSNR(scores.psnr), color: psnrColor(scores.psnr))
-                // Order matches the PSNR / LPIPS header buttons; the prefix would not fit the cell width.
+                    .help("PSNR")
                 badge(Scores.formatLPIPS(scores.lpips), color: scores.lpips.map(lpipsColor) ?? .gray)
+                    .help("LPIPS")
             }
         } else if let errorMessage = cell?.errorMessage {
             Label("error", systemImage: "exclamationmark.triangle")
@@ -247,17 +159,15 @@ private struct ScoreBadge: View {
 }
 
 private struct ThumbnailCell<Caption: View>: View {
-    var url: URL
+    var image: CGImage?
     var width: CGFloat
     @ViewBuilder var caption: Caption
-
-    @State private var thumbnail: CGImage?
 
     var body: some View {
         VStack(spacing: 4) {
             Group {
-                if let thumbnail {
-                    Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
                 } else {
                     Rectangle().fill(.quaternary)
                 }
@@ -265,11 +175,7 @@ private struct ThumbnailCell<Caption: View>: View {
             .frame(width: width, height: width * 0.66)
             caption
         }
-        .task(id: url) {
-            let url = url
-            let maxPixelSize = Int(width * 2)
-            thumbnail = await Task.detached { Thumbnails.thumbnail(for: url, maxPixelSize: maxPixelSize) }.value
-        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -303,8 +209,6 @@ private struct PairSheet: View {
                 }
             }
         }
-        #if os(macOS)
         .frame(minWidth: 900, minHeight: 650)
-        #endif
     }
 }

@@ -590,13 +590,15 @@ Batch results cannot be exported. Expected: one row per set, one PSNR and one LP
 status: open
 priority: medium
 kind: feature
-labels: effort:m, area:image-compare
+labels: effort:m, area:image-compare, deferred
 depends: 21
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:55:51Z
 +++
 
 The app targets macOS and iOS, but nothing confirms that file and folder access, the viewer modes, and the results table work on iOS.
+
+- `2026-12-02T18:55:51Z`: Deferred: app is macOS-only for now (per user); iOS removed from SUPPORTED_PLATFORMS.
 
 ---
 
