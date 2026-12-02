@@ -6,6 +6,8 @@ struct BatchRow: Identifiable {
     var id: Int
     var set: BatchSet
     var cells: [BatchCell?]
+    /// Carried per row because Table only redraws cells when row values change.
+    var grading: Grading
 
     var name: String { self.set.name }
     var group: String { self.set.group ?? "" }
@@ -56,9 +58,10 @@ struct BatchTableView: View {
     }
 
     private var rows: [BatchRow] {
-        plan.sets.enumerated()
+        let grading = grading
+        return plan.sets.enumerated()
             .filter { groupFilter == nil || $0.element.group == groupFilter }
-            .map { BatchRow(id: $0.offset, set: $0.element, cells: model.cells.indices.contains($0.offset) ? model.cells[$0.offset] : []) }
+            .map { BatchRow(id: $0.offset, set: $0.element, cells: model.cells.indices.contains($0.offset) ? model.cells[$0.offset] : [], grading: grading) }
             .sorted(using: sortOrder)
     }
 
@@ -119,7 +122,7 @@ struct BatchTableView: View {
                 selection = PairSelection(reference: row.set.reference, candidate: url)
             } label: {
                 ThumbnailCell(image: model.thumbnails[url], width: thumbnailWidth) {
-                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil, grading: grading)
+                    ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil, grading: row.grading)
                 }
             }
             .buttonStyle(.plain)
