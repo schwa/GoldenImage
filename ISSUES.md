@@ -402,15 +402,18 @@ Transparent images can only be composited over black. A checkerboard background 
 ## 18: GoldenImageComparison ignores the copyToTemp option
 
 +++
-status: open
+status: closed
 priority: medium
 kind: bug
-labels: effort:s
+labels: effort:s, wontfix
 created: 2026-12-02T17:21:06Z
-updated: 2026-12-02T17:27:01Z
+updated: 2026-12-02T17:34:48Z
+closed: 2026-12-02T17:34:48Z
 +++
 
 GoldenImageComparison.Options.copyToTemp is public, but compare(image:toGoldenImageNamed:) does nothing with it. Setting it has no effect.
+
+- `2026-12-02T17:34:48Z`: Won't fix: the option is being removed instead (#20). Missing and mismatched goldens are already saved to failureOutputDirectory.
 
 ---
 
@@ -427,5 +430,20 @@ closed: 2026-12-02T17:28:19Z
 +++
 
 GoldenImageComparison.Options.ignoreAlpha is public, but compare(image:toGoldenImageNamed:) does nothing with it. Alpha differences still affect PSNR when it is set.
+
+---
+
+## 20: GoldenImageComparison.Options.copyToTemp is public but has no purpose
+
++++
+status: open
+priority: medium
+kind: task
+labels: effort:xs, breaking
+created: 2026-12-02T17:34:45Z
+updated: 2026-12-02T17:34:48Z
++++
+
+copyToTemp is a public option that does nothing. Missing and mismatched goldens are already written to failureOutputDirectory, so the option has no use. Its presence suggests a feature that does not exist. Removing it is a breaking API change.
 
 ---
