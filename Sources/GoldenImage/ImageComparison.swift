@@ -172,6 +172,15 @@ public extension ImageComparison {
 }
 
 public extension ImageComparison {
+    /// A texture for the GPU comparison APIs, on the device they use.
+    ///
+    /// The texture is `rgba8Unorm` holding premultiplied linear sRGB, the same values the CPU
+    /// path compares, so `compare` on two of these matches `compare` on the CGImages. For
+    /// `perceptualDistance`, pass `isLinear: true`.
+    func texture(from image: CGImage) throws -> MTLTexture {
+        try makeTexture(from: image, device: TextureCompare.shared.get().device)
+    }
+
     /// Compare two textures on the GPU. Both must have the same size and pixel format.
     /// Float pixel formats are compared as HDR (peak 1.0); others with peak 255.
     func compare(_ lhs: MTLTexture, _ rhs: MTLTexture, erosionRadius: Int? = nil) throws -> Result {

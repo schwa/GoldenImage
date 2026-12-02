@@ -52,6 +52,19 @@ internal struct GPUParityTests {
     }
 
     @Test
+    func publicTexturesMatchCPU() throws {
+        let lhs = try image(named: "edge_aa_a")
+        let rhs = try image(named: "edge_aa_b")
+        let comparison = ImageComparison()
+        let textureA = try comparison.texture(from: lhs)
+        let textureB = try comparison.texture(from: rhs)
+        #expect(abs(try comparison.compare(lhs, rhs).psnr - comparison.compare(textureA, textureB).psnr) < 0.01)
+        let cpuLPIPS = try comparison.perceptualDistance(lhs, rhs)
+        let gpuLPIPS = try comparison.perceptualDistance(textureA, textureB, isLinear: true)
+        #expect(abs(cpuLPIPS - gpuLPIPS) < 0.01)
+    }
+
+    @Test
     func floatTexturesUseHDRPeak() throws {
         let textureA = try floatTexture(width: 8, height: 8, pixel: [0.5, 0.5, 0.5, 1])
         let textureB = try floatTexture(width: 8, height: 8, pixel: [0.6, 0.5, 0.5, 1])

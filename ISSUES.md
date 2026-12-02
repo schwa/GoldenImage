@@ -735,11 +735,13 @@ LPIPS.distance creates an MPSGraph, adds the placeholder, builds the whole netwo
 ## 38: No public way to make comparison textures from CGImage
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:s
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:28:26Z
+closed: 2026-12-02T20:28:26Z
 +++
 
 The GPU compare APIs take MTLTexture, but makeTexture(from:device:) is internal. Clients that start from image files or CGImages (such as the ImageCompare example) cannot use the GPU path without writing their own conversion, which must match the premultiplied linear-sRGB layout the CPU path uses.
