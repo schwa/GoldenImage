@@ -218,6 +218,26 @@ internal struct GoldenImageComparisonTests {
     }
 
     @Test
+    func testGoldenImageComparison_backgroundColor() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("GoldenImageTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        try context.makeImage().map { try $0.write(to: directory.appendingPathComponent("opaque_white.png")) }
+        let transparent = try solidRedImage(alpha: 0)
+
+        let overBlack = GoldenImageComparison(imageDirectory: directory, failureOutputDirectory: directory.appendingPathComponent("failures"))
+        #expect(try overBlack.image(image: transparent, matchesGoldenImageNamed: "opaque_white") == false)
+
+        var overWhite = GoldenImageComparison(imageDirectory: directory)
+        overWhite.background = .color(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        #expect(try overWhite.image(image: transparent, matchesGoldenImageNamed: "opaque_white") == true)
+    }
+
+    @Test
     func testGoldenImageComparison_dimensionMismatchThrows() throws {
         // Input image at a different size than the golden image should throw
         // TextureComparisonError.dimensionMismatch.

@@ -31,7 +31,15 @@ public struct GoldenImageComparison {
         public static let ignoreEdgeAAHalos = Self(rawValue: 1 << 2)
     }
 
+    /// What transparent pixels are composited over before comparing.
+    public enum Background {
+        case color(CGColor)
+    }
+
     public var imageDirectory: URL
+    /// When set, both images are composited over this background before comparing.
+    /// When `nil`, transparent pixels behave as if composited over black.
+    public var background: Background?
     public var options: Options
     /// PSNR threshold for considering images as matching.
     /// Default is 120 dB (identical or nearly identical).
@@ -45,8 +53,10 @@ public struct GoldenImageComparison {
         imageDirectory: URL,
         options: Options = .none,
         psnrThreshold: Double = 120.0,
-        failureOutputDirectory: URL? = nil
+        failureOutputDirectory: URL? = nil,
+        background: Background? = nil
     ) {
+        self.background = background
         self.imageDirectory = imageDirectory
         self.options = options
         self.psnrThreshold = psnrThreshold
@@ -128,6 +138,10 @@ public struct GoldenImageComparison {
             comparisonImage = try Self.removingAlpha(comparisonImage)
             normalizedGolden = try Self.removingAlpha(normalizedGolden)
         }
+        if let background {
+            comparisonImage = try Self.composite(comparisonImage, over: background)
+            normalizedGolden = try Self.composite(normalizedGolden, over: background)
+        }
 
         let result = try ImageComparison().compare(comparisonImage, normalizedGolden)
 
@@ -144,6 +158,20 @@ public struct GoldenImageComparison {
             outcome.differenceImageURL = diffURL
         }
         return outcome
+    }
+
+    /// Opaque float RGBA image in extended linear sRGB.
+    private static func composite(_ image: CGImage, over background: Background) throws -> CGImage {
+        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGBitmapInfo.floatComponents.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        let context = try unwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 32, bytesPerRow: 0, space: ColorSpaces.extendedLinearSRGB, bitmapInfo: bitmapInfo))
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        switch background {
+        case .color(let color):
+            context.setFillColor(color)
+            context.fill(bounds)
+        }
+        context.draw(image, in: bounds)
+        return try unwrap(context.makeImage(), GoldenImageError.failedToNormalizeImage)
     }
 
     /// Unpremultiplied color with alpha forced to 1, as float RGBA in extended linear sRGB.

@@ -367,12 +367,13 @@ Expected: both paths behave the same way (either both reject or both convert).
 ## 16: No way to choose a background for transparent images
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:m
 created: 2026-12-02T17:21:02Z
-updated: 2026-12-02T17:27:01Z
+updated: 2026-12-02T17:29:28Z
+closed: 2026-12-02T17:29:28Z
 +++
 
 Transparent images are always compared, diffed, and run through LPIPS as if composited over black (premultiplied alpha in Rendering.swift, CPUCompare.swift, LPIPS.swift). There is no option to force a different solid background color. Content that differs only in transparent regions, or whose color is close to black, can be hard to judge.
