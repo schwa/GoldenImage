@@ -34,10 +34,10 @@ struct BatchRow: Identifiable {
 
 /// Reference thumbnail, then one thumbnail with scores per candidate.
 struct BatchTableView: View {
-    struct PairSelection: Identifiable {
-        var reference: URL
-        var candidate: URL
-        var id: URL { candidate }
+    /// A set and which of its candidates to compare against the reference.
+    struct PairDestination: Hashable {
+        var setIndex: Int
+        var candidateIndex: Int
     }
 
     var model: BatchModel
@@ -47,7 +47,8 @@ struct BatchTableView: View {
 
     @State private var sortOrder = [KeyPathComparator(\BatchRow.id)]
     @State private var groupFilter: String?
-    @State private var selection: PairSelection?
+    @State private var destination: PairDestination?
+    @State private var selectedRow: BatchRow.ID?
 
     private let thumbnailWidth: CGFloat = 160
 
@@ -100,13 +101,22 @@ struct BatchTableView: View {
             }
             table(rows)
         }
-        .sheet(item: $selection) { selection in
-            PairSheet(reference: selection.reference, candidate: selection.candidate)
+        .navigationDestination(item: $destination) { destination in
+            PairDetailView(plan: plan, setIndex: destination.setIndex, candidateIndex: destination.candidateIndex)
+        }
+        .onChange(of: selectedRow) { _, row in
+            guard let row else {
+                return
+            }
+            selectedRow = nil
+            if let candidateIndex = plan.sets[row].candidates.firstIndex(where: { $0 != nil }) {
+                destination = PairDestination(setIndex: row, candidateIndex: candidateIndex)
+            }
         }
     }
 
     private func table(_ rows: [BatchRow]) -> some View {
-        Table(rows, sortOrder: $sortOrder) {
+        Table(rows, selection: $selectedRow, sortOrder: $sortOrder) {
             TableColumn("#", value: \.id) { Text($0.id, format: .number).monospacedDigit() }
                 .width(min: 30, ideal: 40, max: 60)
             TableColumn("Set", value: \.name) { Text($0.name).lineLimit(3) }
@@ -134,7 +144,7 @@ struct BatchTableView: View {
     private func candidateCell(row: BatchRow, column: Int) -> some View {
         if let url = row.set.candidates[column] {
             Button {
-                selection = PairSelection(reference: row.set.reference, candidate: url)
+                destination = PairDestination(setIndex: row.id, candidateIndex: column)
             } label: {
                 ThumbnailCell(image: model.thumbnails[url], width: thumbnailWidth) {
                     ScoreBadges(cell: row.cells.indices.contains(column) ? row.cells[column] : nil, grading: row.grading, metric: row.metric)
@@ -314,36 +324,48 @@ private struct ThumbnailCell<Caption: View>: View {
     }
 }
 
-private struct PairSheet: View {
-    var reference: URL
-    var candidate: URL
+/// The comparison view for one set, pushed in place of the table. A picker switches candidates.
+private struct PairDetailView: View {
+    var plan: BatchPlan
+    var setIndex: Int
 
+    @State private var candidateIndex: Int
     @State private var model: PairModel?
 
-    @Environment(\.dismiss)
-    private var dismiss
+    init(plan: BatchPlan, setIndex: Int, candidateIndex: Int) {
+        self.plan = plan
+        self.setIndex = setIndex
+        _candidateIndex = State(initialValue: candidateIndex)
+    }
+
+    private var set: BatchSet { plan.sets[setIndex] }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let model {
-                    PairView(model: model)
-                } else {
-                    ProgressView()
-                }
-            }
-            .onAppear {
-                if model == nil {
-                    model = PairModel(reference: reference, candidate: candidate)
-                }
-            }
-            .navigationTitle(candidate.lastPathComponent)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
+        Group {
+            if let model {
+                PairView(model: model)
+            } else {
+                ProgressView()
             }
         }
-        .frame(minWidth: 900, minHeight: 650)
+        .navigationTitle("Set: \(set.name)")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Candidate", selection: $candidateIndex) {
+                    ForEach(set.candidates.indices, id: \.self) { index in
+                        if set.candidates[index] != nil {
+                            Text(plan.columnNames[index]).tag(index)
+                        }
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .task(id: candidateIndex) {
+            guard let candidate = set.candidates[candidateIndex] else {
+                return
+            }
+            model = PairModel(reference: set.reference, candidate: candidate)
+        }
     }
 }
