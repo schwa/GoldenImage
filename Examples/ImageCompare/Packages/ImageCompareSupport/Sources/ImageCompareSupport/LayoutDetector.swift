@@ -110,8 +110,18 @@ public enum LayoutDetector {
     /// Splits file names into a shared key and a variant token, trying the last and the first token.
     /// Best interpretation first; empty when names do not group.
     static func nameInterpretations(_ images: [URL]) -> [Interpretation] {
-        let candidates = [TokenPosition.suffix, .prefix].compactMap { position in
-            nameColumns(images, position: position).map { (position, $0) }
+        // Try each separator alone, so `kitchen_half-res` splits at `_` rather than `-`.
+        let separatorChoices = separators.sorted().map { Set([$0]) } + [separators]
+        var seen: Set<[BatchColumn]> = []
+        var candidates: [(String, [BatchColumn])] = []
+        for position in [TokenPosition.suffix, .prefix] {
+            for choice in separatorChoices {
+                guard let columns = nameColumns(images, position: position, separators: choice), seen.insert(columns).inserted else {
+                    continue
+                }
+                let separatorLabel = choice.count == 1 ? "“\(choice.first.map(String.init) ?? "")”" : "any separator"
+                candidates.append(("File name \(position == .suffix ? "suffix" : "prefix"), split at \(separatorLabel)", columns))
+            }
         }
         // Prefer a split that yields a reference-like column, then more complete rows. Stable sort keeps suffix first on ties.
         func rank(_ columns: [BatchColumn]) -> (Int, Int) {
@@ -119,15 +129,13 @@ public enum LayoutDetector {
         }
         return candidates
             .sorted { rank($0.1) > rank($1.1) }
-            .map { position, columns in
-                Interpretation(title: position == .suffix ? "File name suffix (kitchen_fast)" : "File name prefix (fast_kitchen)", columns: columns)
-            }
+            .map { Interpretation(title: $0.0, columns: $0.1) }
     }
 
-    static func nameColumns(_ images: [URL], position: TokenPosition) -> [BatchColumn]? {
+    static func nameColumns(_ images: [URL], position: TokenPosition, separators: Set<Character> = separators) -> [BatchColumn]? {
         var columns: [String: [String: URL]] = [:]
         for url in images {
-            let (key, variant) = split(url.deletingPathExtension().lastPathComponent, position: position)
+            let (key, variant) = split(url.deletingPathExtension().lastPathComponent, position: position, separators: separators)
             if columns[variant, default: [:]][key] != nil {
                 return nil
             }
@@ -153,7 +161,7 @@ public enum LayoutDetector {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static func split(_ stem: String, position: TokenPosition) -> (key: String, variant: String) {
+    static func split(_ stem: String, position: TokenPosition, separators: Set<Character> = separators) -> (key: String, variant: String) {
         let index = position == .suffix ? stem.lastIndex(where: separators.contains) : stem.firstIndex(where: separators.contains)
         guard let index, index != stem.startIndex, index != stem.index(before: stem.endIndex) else {
             return (stem, "")

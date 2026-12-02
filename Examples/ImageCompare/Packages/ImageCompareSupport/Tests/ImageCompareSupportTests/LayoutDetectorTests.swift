@@ -71,6 +71,14 @@ import Testing
         #expect(best.columns[0].files.keys.sorted() == ["bath", "kitchen"])
     }
 
+    @Test func variantsMayContainOtherSeparators() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let urls = try touch("kitchen_ref.png", "kitchen_half-res.png", "bath_ref.png", "bath_half-res.png")
+        let best = try #require(try interpretations(LayoutDetector.detect(urls)).first)
+        #expect(best.columns.map(\.name) == ["half-res", "ref"])
+        #expect(best.columns[0].files.keys.sorted() == ["bath", "kitchen"])
+    }
+
     @Test func prefixNamingIsDetected() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let urls = try touch("gt-kitchen.png", "fast-kitchen.png", "gt-bath.png", "fast-bath.png")
