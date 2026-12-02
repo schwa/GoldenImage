@@ -73,6 +73,52 @@ kernel void sumFloats(
     }
 }
 
+/// Grayscale difference: sqrt(error) * scale, clamped to [0, 1], stored as 8-bit (truncated, like
+/// CPUCompare.differenceImage). `scale` is gain / (2 * peak).
+kernel void grayDifference(
+    device const float *errors [[buffer(0)]],
+    device uchar *gray [[buffer(1)]],
+    constant float &scale [[buffer(2)]],
+    constant uint &count [[buffer(3)]],
+    uint index [[thread_position_in_grid]]
+) {
+    if (index >= count) {
+        return;
+    }
+    gray[index] = uchar(min(sqrt(errors[index]) * scale, 1.0) * 255.0);
+}
+
+/// Zeroes a nonzero gray pixel that has a zero in its (2r+1)x(2r+1) neighborhood; pixels within
+/// `radius` of the border count as having one. Matches CPUCompare.differenceImage erosion.
+kernel void erodeGray(
+    device const uchar *source [[buffer(0)]],
+    device uchar *output [[buffer(1)]],
+    constant int &radius [[buffer(2)]],
+    constant uint2 &size [[buffer(3)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    if (gid.x >= size.x || gid.y >= size.y) {
+        return;
+    }
+    uint index = gid.y * size.x + gid.x;
+    uchar value = source[index];
+    int x = int(gid.x);
+    int y = int(gid.y);
+    if (value == 0 || x < radius || y < radius || x >= int(size.x) - radius || y >= int(size.y) - radius) {
+        output[index] = 0;
+        return;
+    }
+    for (int dy = -radius; dy <= radius; dy++) {
+        for (int dx = -radius; dx <= radius; dx++) {
+            if (source[(y + dy) * int(size.x) + (x + dx)] == 0) {
+                output[index] = 0;
+                return;
+            }
+        }
+    }
+    output[index] = value;
+}
+
 /// Writes planar RGB in [-1, 1] for LPIPS. When `encodeSRGB` is set, linear values
 /// are sRGB-encoded first. Alpha is ignored; RGB is used as stored.
 kernel void makeLPIPSInput(

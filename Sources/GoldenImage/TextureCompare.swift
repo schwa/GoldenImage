@@ -28,6 +28,8 @@ internal final class TextureCompare: Sendable {
     let psnrPipelineState: MTLComputePipelineState
     let erodePipelineState: MTLComputePipelineState
     let sumPipelineState: MTLComputePipelineState
+    let grayDifferencePipelineState: MTLComputePipelineState
+    let erodeGrayPipelineState: MTLComputePipelineState
     let lpipsInputPipelineState: MTLComputePipelineState
 
     /// Threads per threadgroup for `sumFloats`; must be a power of two.
@@ -44,6 +46,8 @@ internal final class TextureCompare: Sendable {
         psnrPipelineState = try makePipeline("calculateSquaredDifferences")
         erodePipelineState = try makePipeline("erodeErrors")
         sumPipelineState = try makePipeline("sumFloats")
+        grayDifferencePipelineState = try makePipeline("grayDifference")
+        erodeGrayPipelineState = try makePipeline("erodeGray")
         lpipsInputPipelineState = try makePipeline("makeLPIPSInput")
     }
 
@@ -141,26 +145,6 @@ internal final class TextureCompare: Sendable {
         (count + sumGroupSize - 1) / sumGroupSize
     }
 
-    /// Per-pixel sum of squared RGBA differences, in units where `peak` is full scale.
-    func squaredErrors(_ textureA: MTLTexture, _ textureB: MTLTexture) throws -> (errors: [Double], peak: Double) {
-        try validate(textureA, textureB)
-        let width = textureA.width
-        let height = textureA.height
-        let pixelCount = width * height
-        let buffer = try unwrap(device.makeBuffer(length: pixelCount * MemoryLayout<Float>.stride, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer)
-        let peak = Self.peak(for: textureA.pixelFormat)
-        var scale = Float(peak)
-        try dispatch(psnrPipelineState, width: width, height: height) { encoder in
-            encoder.setTexture(textureA, index: 0)
-            encoder.setTexture(textureB, index: 1)
-            encoder.setBuffer(buffer, offset: 0, index: 0)
-            encoder.setBytes(&scale, length: MemoryLayout<Float>.size, index: 1)
-        }
-        let pointer = buffer.contents().assumingMemoryBound(to: Float.self)
-        let errors = (0..<pixelCount).map { Double(pointer[$0]) }
-        return (errors, peak)
-    }
-
     /// Squared errors, erosion, and both sums run on the GPU; only per-threadgroup partial sums are read back.
     func compare(_ textureA: MTLTexture, _ textureB: MTLTexture, erosionRadius: Int) throws -> CPUCompare.DetailedResult {
         try validate(textureA, textureB)
@@ -185,10 +169,40 @@ internal final class TextureCompare: Sendable {
         return CPUCompare.DetailedResult(psnr: CPUCompare.psnr(mse: sum / divisor, peak: peak), erodedPSNR: CPUCompare.psnr(mse: erodedSum / divisor, peak: peak))
     }
 
+    /// Grayscale difference built on the GPU; only the finished 8-bit image is read back.
     func differenceImage(_ textureA: MTLTexture, _ textureB: MTLTexture, erosionRadius: Int?, gain: Double) throws -> CGImage {
         precondition(gain > 0, "gain must be > 0")
-        let (errors, peak) = try squaredErrors(textureA, textureB)
-        return try CPUCompare.differenceImage(squaredErrors: errors, width: textureA.width, peak: peak, erosionRadius: erosionRadius, gain: gain)
+        try validate(textureA, textureB)
+        let width = textureA.width
+        let height = textureA.height
+        let count = width * height
+        let peak = Self.peak(for: textureA.pixelFormat)
+        let errors = try unwrap(device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModePrivate), TextureComparisonError.failedToCreateBuffer)
+        let gray = try unwrap(device.makeBuffer(length: count, options: erosionRadius == nil ? .storageModeShared : .storageModePrivate), TextureComparisonError.failedToCreateBuffer)
+        let output = try erosionRadius.map { _ in try unwrap(device.makeBuffer(length: count, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer) } ?? gray
+        var scale = Float(gain / (2 * peak))
+        var count32 = UInt32(count)
+        try run { encoder in
+            encodeSquaredErrors(encoder, textureA, textureB, into: errors, peak: peak)
+            encoder.setComputePipelineState(grayDifferencePipelineState)
+            encoder.setBuffer(errors, offset: 0, index: 0)
+            encoder.setBuffer(gray, offset: 0, index: 1)
+            encoder.setBytes(&scale, length: MemoryLayout<Float>.size, index: 2)
+            encoder.setBytes(&count32, length: MemoryLayout<UInt32>.size, index: 3)
+            encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: grayDifferencePipelineState.maxTotalThreadsPerThreadgroup, height: 1, depth: 1))
+            if let erosionRadius {
+                var radius = Int32(erosionRadius)
+                var size = SIMD2<UInt32>(UInt32(width), UInt32(height))
+                encoder.setComputePipelineState(erodeGrayPipelineState)
+                encoder.setBuffer(gray, offset: 0, index: 0)
+                encoder.setBuffer(output, offset: 0, index: 1)
+                encoder.setBytes(&radius, length: MemoryLayout<Int32>.size, index: 2)
+                encoder.setBytes(&size, length: MemoryLayout<SIMD2<UInt32>>.size, index: 3)
+                Self.dispatch2D(encoder, erodeGrayPipelineState, width: width, height: height)
+            }
+        }
+        let pixels = Array(UnsafeBufferPointer(start: output.contents().assumingMemoryBound(to: UInt8.self), count: count))
+        return try Pixels.grayImage(pixels, width: width, height: height)
     }
 
     /// Planar RGB in [-1, 1], sRGB-encoded, for LPIPS.

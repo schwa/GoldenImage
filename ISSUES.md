@@ -675,15 +675,19 @@ TextureCompare.squaredErrors writes one float per pixel to a shared buffer, then
 ## 34: GPU difference image is assembled on the CPU
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:s
 depends: 32
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:31:21Z
+closed: 2026-12-02T20:31:21Z
 +++
 
 ImageComparison.differenceImage(MTLTexture, MTLTexture) gets per-pixel errors from the GPU, then builds the grayscale image (and the optional erosion) on the CPU with CPUCompare.differenceImage. The result is a CGImage built from a CPU array.
+
+- `2026-12-02T20:31:21Z`: Gray difference and its erosion now run on the GPU; only the 8-bit result is read back. Release 2 MP: 5.57 -> 1.20 ms.
 
 ---
 
