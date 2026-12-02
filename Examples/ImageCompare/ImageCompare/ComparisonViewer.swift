@@ -16,7 +16,7 @@ struct ComparisonViewer: View {
     @State private var mode = Mode.sideBySide
     @State private var zoom = ZoomState()
     @State private var split: CGFloat = 0.5
-    @State private var gainExponent = 0.0
+    @State private var gainExponent = 2.0
     @State private var differenceStyle = PairComparison.DifferenceStyle.gray
 
     var body: some View {
