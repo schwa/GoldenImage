@@ -553,13 +553,14 @@ There is no batch mode. The user cannot pick a reference folder plus any number 
 ## 27: ImageCompare has no results table for batch comparisons
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:m, area:image-compare
 depends: 21, 26
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:21:34Z
+closed: 2026-12-02T18:21:34Z
 +++
 
 Batch results have no table view. Expected, as in the reference screenshot: one row per set, a reference thumbnail column, one thumbnail column per candidate with a score badge, sortable columns, an optional group column with a filter, and per-candidate summary stats (mean, median, min, max). Clicking a thumbnail opens the two-image viewer for that pair. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).

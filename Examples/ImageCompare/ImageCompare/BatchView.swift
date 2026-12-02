@@ -83,33 +83,10 @@ struct BatchView: View {
     @ViewBuilder
     private var results: some View {
         if let plan = model.plan {
-            List(Array(plan.sets.enumerated()), id: \.element.id) { setIndex, set in
-                HStack {
-                    Text(set.id)
-                    Spacer()
-                    ForEach(plan.columnNames.indices, id: \.self) { candidateIndex in
-                        Text(cellText(model.cells[setIndex][candidateIndex], hasFile: set.candidates[candidateIndex] != nil))
-                            .monospacedDigit()
-                            .frame(width: 120, alignment: .trailing)
-                    }
-                }
-            }
+            BatchTableView(plan: plan, cells: model.cells)
         } else {
             ContentUnavailableView("Compare Folders", systemImage: "folder", description: Text("Choose a reference folder and one or more candidate folders. Images are matched by relative path."))
         }
-    }
-
-    private func cellText(_ cell: BatchCell?, hasFile: Bool) -> String {
-        guard hasFile else {
-            return "missing"
-        }
-        guard let cell else {
-            return "…"
-        }
-        if let scores = cell.scores {
-            return Scores.formatPSNR(scores.psnr)
-        }
-        return "error"
     }
 }
 

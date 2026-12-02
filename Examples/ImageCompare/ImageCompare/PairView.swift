@@ -3,7 +3,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PairView: View {
-    @State private var model = PairModel()
+    @State private var model: PairModel
+
+    init(model: PairModel = PairModel()) {
+        _model = State(initialValue: model)
+    }
 
     var body: some View {
         VStack(spacing: 0) {

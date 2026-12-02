@@ -21,6 +21,17 @@ final class PairModel {
     var isComparing = false
     var errorMessage: String?
 
+    convenience init(reference: URL, candidate: URL) {
+        self.init()
+        do {
+            self.reference = LoadedImage(url: reference, image: try PairComparison.loadImage(at: reference))
+            self.candidate = LoadedImage(url: candidate, image: try PairComparison.loadImage(at: candidate))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        compare()
+    }
+
     func load(_ url: URL, into side: Side) {
         do {
             let loaded = LoadedImage(url: url, image: try PairComparison.loadImage(at: url))
