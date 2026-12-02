@@ -36,7 +36,6 @@ internal final class LPIPS: Sendable {
     private static let shift: [Float] = [-0.030, -0.088, -0.188]
     private static let scale: [Float] = [0.458, 0.448, 0.450]
 
-    private let device: MTLDevice
     struct Weights {
         var conv: [Data] = []
         var biases: [Data] = []
@@ -68,7 +67,6 @@ internal final class LPIPS: Sendable {
     private let graphs = Mutex<[SizeKey: CachedGraph]>([:])
 
     private init() throws {
-        device = try unwrap(_MTLCreateSystemDefaultDevice(), LPIPSError.metalUnavailable)
         let url = try unwrap(Bundle.module.url(forResource: "lpips-alex", withExtension: "bin"), LPIPSError.missingWeights)
         weights = try Self.parseWeights(Data(contentsOf: url))
     }
@@ -98,24 +96,18 @@ internal final class LPIPS: Sendable {
         return weights
     }
 
-    func distance(_ lhs: CGImage, _ rhs: CGImage) throws -> Double {
-        guard lhs.width == rhs.width, lhs.height == rhs.height else {
-            throw TextureComparisonError.dimensionMismatch
-        }
-        return try distance(Self.planarRGB(lhs), Self.planarRGB(rhs), width: lhs.width, height: lhs.height)
-    }
-
-    // Inputs are planar sRGB-encoded RGB in [-1, 1].
-    func distance(_ lhs: [Float], _ rhs: [Float], width: Int, height: Int) throws -> Double {
-        guard min(width, height) >= Self.minimumSize else {
+    static func checkSize(width: Int, height: Int) throws {
+        guard min(width, height) >= minimumSize else {
             throw LPIPSError.imageTooSmall(width: width, height: height)
         }
-        let input = lhs + rhs
+    }
+
+    /// `input` holds both images as `[2, 3, height, width]` planar sRGB-encoded RGB in [-1, 1].
+    func distance(input: MTLBuffer, width: Int, height: Int) throws -> Double {
+        try Self.checkSize(width: width, height: height)
         let inputShape: [NSNumber] = [2, 3, height as NSNumber, width as NSNumber]
         let cached = try cachedGraph(width: width, height: height)
-
-        let inputData = input.withUnsafeBufferPointer { Data(buffer: $0) }
-        let feed = MPSGraphTensorData(device: MPSGraphDevice(mtlDevice: device), data: inputData, shape: inputShape, dataType: .float32)
+        let feed = MPSGraphTensorData(input, shape: inputShape, dataType: .float32)
         let results = cached.lock.withLock {
             cached.graph.run(feeds: [cached.placeholder: feed], targetTensors: [cached.output], targetOperations: nil)
         }
@@ -175,22 +167,6 @@ internal final class LPIPS: Sendable {
         }
         let total = layerScores.dropFirst().reduce(layerScores[0]) { graph.addition($0, $1, name: nil) }
         return graph.reshape(total, shape: [1], name: nil)
-    }
-
-    // sRGB, premultiplied (composited over black), planar RGB in [-1, 1].
-    private static func planarRGB(_ image: CGImage) throws -> [Float] {
-        let pixels = try Pixels.rgba8(image, colorSpace: ColorSpaces.sRGB)
-        let width = image.width
-        let height = image.height
-
-        let planeSize = width * height
-        var planar = [Float](repeating: 0, count: planeSize * 3)
-        for pixel in 0..<planeSize {
-            for channel in 0..<3 {
-                planar[channel * planeSize + pixel] = Float(pixels[pixel * 4 + channel]) / 127.5 - 1
-            }
-        }
-        return planar
     }
 }
 

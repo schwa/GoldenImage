@@ -232,26 +232,48 @@ internal final class TextureCompare: Sendable {
         isSRGB(pixelFormat) || isFloat(pixelFormat)
     }
 
-    /// Planar RGB in [-1, 1], sRGB-encoded, for LPIPS.
-    func lpipsInput(_ texture: MTLTexture, isLinear: Bool) throws -> [Float] {
-        let width = texture.width
-        let height = texture.height
-        let count = width * height * 3
-        let buffer = try unwrap(device.makeBuffer(length: count * MemoryLayout<Float>.stride, options: .storageModeShared), TextureComparisonError.failedToCreateBuffer)
+    /// The LPIPS input for both textures in one GPU buffer: `[2, 3, height, width]` planar RGB in
+    /// [-1, 1], sRGB-encoded. It stays on the GPU and feeds MPSGraph directly.
+    func lpipsInput(_ textureA: MTLTexture, _ textureB: MTLTexture, isLinear: Bool) throws -> MTLBuffer {
+        let width = textureA.width
+        let height = textureA.height
+        let imageLength = width * height * 3 * MemoryLayout<Float>.stride
+        let buffer = try unwrap(device.makeBuffer(length: imageLength * 2, options: .storageModePrivate), TextureComparisonError.failedToCreateBuffer)
         var encodeSRGB: UInt32 = isLinear ? 1 : 0
-        try dispatch(lpipsInputPipelineState, width: width, height: height) { encoder in
-            encoder.setTexture(texture, index: 0)
-            encoder.setBuffer(buffer, offset: 0, index: 0)
+        try run { encoder in
+            encoder.setComputePipelineState(lpipsInputPipelineState)
             encoder.setBytes(&encodeSRGB, length: MemoryLayout<UInt32>.size, index: 1)
+            for (index, texture) in [textureA, textureB].enumerated() {
+                encoder.setTexture(texture, index: 0)
+                encoder.setBuffer(buffer, offset: index * imageLength, index: 0)
+                Self.dispatch2D(encoder, lpipsInputPipelineState, width: width, height: height)
+            }
         }
-        return Array(UnsafeBufferPointer(start: buffer.contents().assumingMemoryBound(to: Float.self), count: count))
+        return buffer
     }
 
     func perceptualDistance(_ textureA: MTLTexture, _ textureB: MTLTexture, isLinear: Bool?) throws -> Double {
         try validate(textureA, textureB)
-        let linear = isLinear ?? Self.isLinear(textureA.pixelFormat)
-        let lhs = try lpipsInput(textureA, isLinear: linear)
-        let rhs = try lpipsInput(textureB, isLinear: linear)
-        return try LPIPS.shared.get().distance(lhs, rhs, width: textureA.width, height: textureA.height)
+        try LPIPS.checkSize(width: textureA.width, height: textureA.height)
+        let input = try lpipsInput(textureA, textureB, isLinear: isLinear ?? Self.isLinear(textureA.pixelFormat))
+        return try LPIPS.shared.get().distance(input: input, width: textureA.width, height: textureA.height)
+    }
+
+    /// Images are drawn as premultiplied 8-bit sRGB (composited over black), then follow the texture path.
+    func perceptualDistance(_ lhs: CGImage, _ rhs: CGImage) throws -> Double {
+        guard lhs.width == rhs.width, lhs.height == rhs.height else {
+            throw TextureComparisonError.dimensionMismatch
+        }
+        try LPIPS.checkSize(width: lhs.width, height: lhs.height)
+        return try perceptualDistance(sRGBTexture(lhs), sRGBTexture(rhs), isLinear: false)
+    }
+
+    private func sRGBTexture(_ image: CGImage) throws -> MTLTexture {
+        let pixels = try Pixels.rgba8(image, colorSpace: ColorSpaces.sRGB)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: image.width, height: image.height, mipmapped: false)
+        descriptor.usage = [.shaderRead]
+        let texture = try unwrap(device.makeTexture(descriptor: descriptor))
+        texture.replace(region: MTLRegionMake2D(0, 0, image.width, image.height), mipmapLevel: 0, withBytes: pixels, bytesPerRow: image.width * 4)
+        return texture
     }
 }

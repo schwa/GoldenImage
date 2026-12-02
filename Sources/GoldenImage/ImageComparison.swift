@@ -126,7 +126,7 @@ public extension ImageComparison {
     ///
     /// Images are read as sRGB and composited over black. Both sides must be at least 31 pixels.
     func perceptualDistance(_ lhs: CGImage, _ rhs: CGImage) throws -> Double {
-        try LPIPS.shared.get().distance(lhs, rhs)
+        try TextureCompare.shared.get().perceptualDistance(lhs, rhs)
     }
 
     func perceptualDistance(_ lhs: URL, _ rhs: URL) throws -> Double {

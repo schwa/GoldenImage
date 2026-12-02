@@ -713,15 +713,19 @@ colorDifferenceImage (per-channel |A - B| * gain) exists only for CGImage and ru
 ## 36: LPIPS texture input round-trips through CPU memory
 
 +++
-status: open
+status: closed
 priority: medium
 kind: enhancement
 labels: effort:m
 depends: 32
 created: 2026-12-02T20:22:08Z
+updated: 2026-12-02T20:34:30Z
+closed: 2026-12-02T20:34:30Z
 +++
 
 perceptualDistance(MTLTexture, MTLTexture) runs makeLPIPSInput on the GPU, copies the result into [Float] arrays, concatenates them on the CPU, then copies them into Data for MPSGraphTensorData. The CGImage overload builds the planar input entirely on the CPU (LPIPS.planarRGB).
+
+- `2026-12-02T20:34:30Z`: Both images' LPIPS input is written into one private MTLBuffer and fed to MPSGraph directly (no CPU copy). The CGImage path now uploads 8-bit sRGB pixels and uses the same kernel; LPIPS.planarRGB removed. Release 2 MP: MTLTexture 26.8 -> 16.2 ms, CGImage 29.6 -> 18.8 ms.
 
 ---
 
