@@ -27,10 +27,7 @@ struct PairView: View {
     @ViewBuilder
     private var viewer: some View {
         if let reference = model.reference, let candidate = model.candidate {
-            HStack(spacing: 1) {
-                Image(decorative: reference.image, scale: 1).resizable().scaledToFit()
-                Image(decorative: candidate.image, scale: 1).resizable().scaledToFit()
-            }
+            ComparisonViewer(reference: reference.image, candidate: candidate.image)
         } else {
             ContentUnavailableView("Choose Two Images", systemImage: "photo.on.rectangle", description: Text("Drop or choose a reference and a candidate image."))
         }
@@ -74,7 +71,9 @@ private struct ImageWell: View {
                 if let image {
                     Image(decorative: image.image, scale: 1).resizable().scaledToFit()
                 } else {
-                    Image(systemName: "photo").font(.title).foregroundStyle(.secondary)
+                    Image(systemName: "photo")
+                        .font(.title)
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
             }

@@ -485,13 +485,14 @@ There is no way to open two images (file picker or drag and drop) and see their 
 ## 23: ImageCompare has no side-by-side view
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:s, area:image-compare
 depends: 21, 22
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:35Z
+updated: 2026-12-02T18:18:01Z
+closed: 2026-12-02T18:18:01Z
 +++
 
 The two-image comparison cannot show the images next to each other with synchronized zoom and pan.
