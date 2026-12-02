@@ -603,13 +603,14 @@ The app targets macOS and iOS, but nothing confirms that file and folder access,
 ## 30: ImageCompare example app does not exist yet
 
 +++
-status: open
+status: closed
 priority: medium
 kind: feature
 labels: effort:l, area:image-compare, has-subtasks
 depends: 21, 22, 23, 24, 25, 26, 27, 28, 29
 created: 2026-12-02T18:14:34Z
-updated: 2026-12-02T18:14:37Z
+updated: 2026-12-02T18:27:37Z
+closed: 2026-12-02T18:27:37Z
 +++
 
 Examples/ImageCompare is a macOS and iOS app built on GoldenImage for comparing images. By default it compares two images: it shows PSNR and LPIPS, with side-by-side, slider, and difference views. It also compares many folders of images at once, shows the results in a sortable thumbnail table, and exports CSV. Reference: ~/Projects/Scratch/image-batch-compare (Python tool producing an HTML report with the same table and viewer modes).
