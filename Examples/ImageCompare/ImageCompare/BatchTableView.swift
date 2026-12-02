@@ -125,16 +125,19 @@ private struct SummaryView: View {
         HStack(alignment: .top) {
             ForEach(plan.columnNames.indices, id: \.self) { column in
                 let scores = rows.compactMap { $0.cells.indices.contains(column) ? $0.cells[column]?.scores : nil }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(plan.columnNames[column]).bold()
-                    if let summary = Summary(scores.map(\.psnr)) {
-                        Text("PSNR " + Self.describe(summary, fractionLength: 2) + " dB")
-                    }
-                    if let summary = Summary(scores.compactMap(\.lpips)) {
-                        Text("LPIPS " + Self.describe(summary, fractionLength: 4))
-                    }
                     if scores.isEmpty {
                         Text("no scores").foregroundStyle(.secondary)
+                    } else {
+                        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 2) {
+                            if let summary = Summary(scores.map(\.psnr)) {
+                                row("PSNR", summary, fractionLength: 2, unit: " dB")
+                            }
+                            if let summary = Summary(scores.compactMap(\.lpips)) {
+                                row("LPIPS", summary, fractionLength: 4, unit: "")
+                            }
+                        }
                     }
                 }
                 .monospacedDigit()
@@ -145,9 +148,15 @@ private struct SummaryView: View {
         }
     }
 
-    private static func describe(_ summary: Summary, fractionLength: Int) -> String {
+    /// `PSNR  44.85 … 54.97 dB  (mean 48.26, median 47.89)`
+    private func row(_ label: String, _ summary: Summary, fractionLength: Int, unit: String) -> some View {
         let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(fractionLength))
-        return "mean \(summary.mean.formatted(format)) · median \(summary.median.formatted(format)) · min \(summary.min.formatted(format)) · max \(summary.max.formatted(format))"
+        return GridRow {
+            Text(label).foregroundStyle(.secondary)
+            Text("\(summary.min.formatted(format)) … \(summary.max.formatted(format))\(unit)")
+            Text("(mean \(summary.mean.formatted(format)), median \(summary.median.formatted(format)))")
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
