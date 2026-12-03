@@ -101,11 +101,7 @@ public struct GoldenImageComparison {
             throw GoldenImageError.noGoldenImage(savedTo: tempURL)
         }
 
-        // Load golden image from disk
-        guard let imageSource = CGImageSourceCreateWithURL(goldenImageURL as CFURL, nil),
-            let goldenImage = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) else {
-            throw GoldenImageError.noGoldenImage(savedTo: nil)
-        }
+        let goldenImage = try Self.decodeImage(Data(contentsOf: goldenImageURL))
 
         // Normalize both images to extended linear sRGB for consistent comparison
         let normalizedInput = try normalize(image)
@@ -126,11 +122,12 @@ public struct GoldenImageComparison {
             try normalizedInput.write(to: tempURL)
             defer { try? FileManager.default.removeItem(at: tempURL) }
 
-            let reloadedImage = try unwrap(CGImageSourceCreateWithURL(tempURL as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }, GoldenImageError.noGoldenImage(savedTo: nil))
             // PNG may lose the extended-range flag.
-            comparisonImage = try normalize(reloadedImage)
+            comparisonImage = try normalize(Self.decodeImage(Data(contentsOf: tempURL)))
         } else {
-            comparisonImage = normalizedInput
+            // Goldens are stored as PNG, which holds straight alpha. Encode the input the same
+            // way so semi-transparent pixels round the same as in the golden.
+            comparisonImage = try normalize(Self.decodeImage(Self.pngData(normalizedInput)))
         }
 
         if options.contains(.ignoreAlpha) {
@@ -157,6 +154,22 @@ public struct GoldenImageComparison {
             outcome.differenceImageURL = diffURL
         }
         return outcome
+    }
+
+    private static func pngData(_ image: CGImage) throws -> Data {
+        let data = NSMutableData()
+        let destination = try unwrap(CGImageDestinationCreateWithData(data as CFMutableData, UTType.png.identifier as CFString, 1, nil), GoldenImageError.failedToNormalizeImage)
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw GoldenImageError.failedToNormalizeImage
+        }
+        return data as Data
+    }
+
+    /// Decodes now, so the result does not depend on the file staying on disk.
+    private static func decodeImage(_ data: Data) throws -> CGImage {
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        return try unwrap(CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, options) }, GoldenImageError.noGoldenImage(savedTo: nil))
     }
 
     /// Opaque float RGBA image in extended linear sRGB.

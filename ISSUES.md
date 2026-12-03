@@ -819,10 +819,12 @@ PSNR, erosion, difference images, and LPIPS input preparation all do per-pixel w
 ## 42: Semi-transparent pixels compare differently for an in-memory image and the same image loaded from PNG
 
 +++
-status: new
+status: closed
 priority: medium
 kind: bug
 created: 2026-12-03T03:53:26Z
+updated: 2026-12-03T17:37:53Z
+closed: 2026-12-03T17:37:53Z
 +++
 
 In 0.1.9, GoldenImageComparison reports a mismatch between a rendered CGImage and a golden PNG of that same render when the image has semi-transparent pixels.
