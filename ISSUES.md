@@ -815,3 +815,28 @@ closed: 2026-12-02T20:22:38Z
 PSNR, erosion, difference images, and LPIPS input preparation all do per-pixel work on the CPU, even on the texture paths. The ImageCompare app uses only the CGImage (CPU) APIs. Goal: move as much of this as possible to the GPU, measured by a benchmark.
 
 ---
+
+## 42: Semi-transparent pixels compare differently for an in-memory image and the same image loaded from PNG
+
++++
+status: new
+priority: medium
+kind: bug
+created: 2026-12-03T03:53:26Z
++++
+
+In 0.1.9, GoldenImageComparison reports a mismatch between a rendered CGImage and a golden PNG of that same render when the image has semi-transparent pixels.
+
+Seen in SceneSprockets (SceneSprocketsDemoSupport golden tests, issue SceneSprockets#691):
+1. Render a scene with a transparent clear color and semi-transparent pixels (thin anti-aliased line overlays, additive particle haze). The CGImage is 8-bit sRGB, premultipliedFirst, byteOrder32Little.
+2. Record it as the golden (the normalized image written by GoldenImageComparison).
+3. Render again and compare, with and without a background (.color(dark gray)).
+
+Expected: match (ImageMagick reports the saved render and the golden as identical, PSNR 120).
+Actual: below the 40 dB threshold for the four goldens with semi-transparent pixels. Opaque goldens pass. With 0.1.7 the same goldens pass.
+
+With options: .roundTripToDisk, every golden fails, opaque ones included.
+
+My guess (not verified): the in-memory image and the PNG-loaded image differ in premultiplied vs straight alpha, so compositing (over black when background is nil, or over the background) gives different colors where alpha is between 0 and 1.
+
+---
